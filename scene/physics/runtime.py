@@ -6,7 +6,6 @@ from math import cos, hypot, pi, sin
 
 import cv2
 import front
-import mujoco as mj
 import numpy as np
 from simulator import CONFIG, DT, FRONT_FOOT, ORIGIN, Session
 
@@ -17,6 +16,7 @@ from cup.rig import Optics
 from cup.vision import observe
 
 from .drive import Walk, yaw_of
+from .engine import mj
 from .field import DEFAULT, compile_field, surface
 from .paint import board, png
 from .perturb import Noise
@@ -316,6 +316,15 @@ def close_renderer(renderer):
 
 
 class World:
+    cards = staticmethod(signs)
+
+    def build_plant(self, p, loaded, full, layout):
+        self.m = compile_field(p, loaded, full, layout)
+        self.d = mj.MjData(self.m)
+        self.cam = self.m.camera("front_rgb").id
+        self.sensor = mj.Renderer(self.m, front.HEIGHT, front.WIDTH)
+        self.payload = mj.mj_name2id(self.m, mj.mjtObj.mjOBJ_GEOM, "balls")
+
     def __init__(
         self,
         p=DEFAULT,
@@ -330,7 +339,7 @@ class World:
     ):
         stages = Session(
             p,
-            signs(p),
+            self.cards(p),
             start=start,
             single=single,
             manual=manual,
@@ -338,10 +347,7 @@ class World:
             warm_lane=practice_checkpoint,
         )
         self.session = stages
-        self.m = compile_field(p, stages.loaded, full, layout)
-        self.d = mj.MjData(self.m)
-        self.cam = self.m.camera("front_rgb").id
-        self.sensor = mj.Renderer(self.m, front.HEIGHT, front.WIDTH)
+        self.build_plant(p, stages.loaded, full, layout)
         position = stages.robot.pose
         lateral, angle = spawn_error
         if lateral or angle:
@@ -362,7 +368,6 @@ class World:
         self.stepcount = 0
         self.odometer = 0.0
         self.bin_id = self.m.body("cargo").id
-        self.payload = mj.mj_name2id(self.m, mj.mjtObj.mjOBJ_GEOM, "balls")
         # The compiled model already carries the initial payload.
 
     def load(self, filled):

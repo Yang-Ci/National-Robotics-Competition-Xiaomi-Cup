@@ -4,7 +4,7 @@ import { readFileSync, mkdirSync, existsSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { zipSync } from "three/addons/libs/fflate.module.js";
 
-export async function runtimeBundle() {
+export async function runtimeFiles({ includeController = true } = {}) {
   const directory = "node_modules/pyodide/";
   const lock = JSON.parse(
     readFileSync(directory + "pyodide-lock.json", "utf8"),
@@ -46,6 +46,7 @@ export async function runtimeBundle() {
     }
     add(name, bytes, 0);
   }
+  if (!includeController) return resources;
   for (const stem of [
     "__init__",
     "config",
@@ -71,5 +72,9 @@ export async function runtimeBundle() {
   add("simulator.py", readFileSync("simulator.py"));
   add("front.py", readFileSync("front.py"));
   add("sensors.py", readFileSync("sensors.py"));
-  return Buffer.from(zipSync(resources)).toString("base64");
+  return resources;
+}
+
+export async function runtimeBundle() {
+  return Buffer.from(zipSync(await runtimeFiles())).toString("base64");
 }

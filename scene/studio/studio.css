@@ -1,0 +1,236 @@
+/* Browser-only navigation and first load. The problem editor stays available. */
+#replay,
+#share {
+  color: #c4ceda;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  border: 1px solid #36404c;
+  background: #ffffff04;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+}
+#replay:hover,
+#share:hover {
+  background: #ffffff0f;
+  color: white;
+}
+#replay:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: 3px;
+}
+#replay svg,
+#share svg {
+  height: 16px;
+  width: 16px;
+}
+#loading {
+  position: absolute;
+  background: rgba(14, 19, 27, 0.89);
+  flex-direction: column;
+  text-align: center;
+  padding: 0 18px;
+  color: #eff6ff;
+}
+.booting #loading {
+  background:
+    radial-gradient(ellipse at 50% 22%, #2d3d4f66, transparent 75%),
+    linear-gradient(#90b0ce08 1px, transparent 1px) center / 36px 36px,
+    linear-gradient(90deg, #90b0ce08 1px, transparent 1px) center / 36px 36px,
+    #10171f;
+}
+.booting #loading .spinner {
+  width: 32px;
+  height: 32px;
+  border-color: #354352;
+  border-top-color: var(--hot);
+}
+#status {
+  font-size: 17px;
+  font-weight: 600;
+}
+#launch {
+  width: min(350px, 100%);
+  font-size: 13px;
+  color: #afbdcd;
+}
+#progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 5px;
+  accent-color: var(--hot);
+  background: #283748;
+  border-radius: 4px;
+  border: none;
+  overflow: hidden;
+}
+#progress::-webkit-progress-bar {
+  background: #283748;
+}
+#progress::-webkit-progress-value {
+  background: var(--hot);
+  transition: width 0.25s ease;
+}
+#progress::-moz-progress-bar {
+  background: var(--hot);
+}
+#amount {
+  display: block;
+  margin-top: 8px;
+  color: #97a6ba;
+  font-size: 12px;
+}
+#start-hint {
+  margin-top: 14px;
+}
+.load-error .spinner {
+  display: none;
+}
+#retry {
+  margin-top: 13px;
+}
+#credits {
+  color: inherit;
+  text-decoration: none;
+}
+#credits:hover {
+  text-decoration: underline;
+}
+.booting .engine i {
+  background: #f0b541;
+  box-shadow: none;
+}
+.booting #perception,
+.booting .row > [inert],
+.booting #motion {
+  opacity: 0.5;
+}
+.booting #arena > .float,
+.booting #arena > #local-panel {
+  visibility: hidden;
+}
+.booting #info {
+  visibility: hidden;
+}
+#editor {
+  width: min(500px, 94vw);
+}
+#editor .choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#editor select {
+  font-size: 13px;
+  padding-inline: 8px;
+}
+@media (min-width: 901px) and (max-height: 775px) {
+  #editor .form-body {
+    gap: 11px;
+    padding: 15px 22px;
+  }
+  #editor .heading {
+    height: 51px;
+  }
+}
+@media (max-width: 930px) {
+  .engine b {
+    display: none;
+  }
+  #replay,
+  #share {
+    padding: 0 9px;
+  }
+  header {
+    gap: 8px;
+  }
+}
+@media (max-width: 720px) {
+  .engine {
+    display: none;
+  }
+  #replay {
+    margin-left: auto;
+  }
+  #share {
+    padding: 0 8px;
+  }
+  #share-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  #credits {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  header small {
+    font-size: 8px;
+    letter-spacing: 0.1px;
+  }
+  #replay {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  #replay svg {
+    display: none;
+  }
+  #replay,
+  #share,
+  #edit {
+    min-height: 33px;
+  }
+  #edit {
+    padding: 0 10px;
+  }
+  .form-body {
+    padding: 15px 16px;
+    gap: 13px;
+  }
+  #editor .choices {
+    gap: 12px;
+  }
+  #editor .choices select {
+    font-size: 12px;
+  }
+  #loading {
+    gap: 9px;
+  }
+  #status {
+    font-size: 15px;
+  }
+  #launch {
+    font-size: 12px;
+    width: min(270px, 98%);
+  }
+  #start-hint {
+    margin-top: 7px;
+  }
+}
+@media (max-width: 395px) {
+  header {
+    gap: 5px;
+  }
+  header small,
+  header .brand,
+  #edit svg {
+    display: none;
+  }
+  h1 {
+    font-size: 15px;
+  }
+  #replay {
+    margin-left: auto;
+  }
+  #edit {
+    padding: 0 11px;
+  }
+}

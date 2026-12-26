@@ -2,7 +2,7 @@
 
 [观看完整任务](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&play=1) · [直接看前摄巡线](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&t=24.10&view=camera&play=1) · [返回项目](../../README.md)
 
-线上播放器从一场连续的 MuJoCo 任务中切出 14 个阶段。每段有同步的跟拍和前摄录像。网页使用静态文件，选题、改变赛道或从某一阶段重新运行控制器的入口在[本地仿真](../MUJOCO.md)。
+线上播放器从一场连续的 MuJoCo 任务中切出 14 个阶段。每段有同步的跟拍和前摄录像。点击右上角的 **在线出题**，可从当前段进入[浏览器 MuJoCo 仿真](../studio/README.md)，修改赛题后重跑。也可以使用 [Python 本地仿真](../MUJOCO.md)。
 
 ## 重录默认任务
 
@@ -64,4 +64,4 @@ npx playwright install chromium
 npm run test:replay -- http://127.0.0.1:8090/
 ```
 
-将 `dist/site/` 的内容放在 [`gh-pages` 分支](https://github.com/Yang-Ci/National-Robotics-Competition-Xiaomi-Cup/tree/gh-pages) 根目录，保留 `.nojekyll`、`NOTICE.txt` 与 `LICENSE.txt`。GitHub Pages 使用该分支的根目录发布。源代码和 README 留在 `master`，原始采集留在本机。
+将 `dist/site/` 的内容放在 [`gh-pages` 分支](https://github.com/Yang-Ci/National-Robotics-Competition-Xiaomi-Cup/tree/gh-pages) 根目录，保留 `.nojekyll`、`NOTICE.txt` 与 `LICENSE.txt`。更新录像时保留单独构建的 [`studio/`](../studio/README.md) 目录。GitHub Pages 使用该分支的根目录发布。源代码和 README 留在 `master`，原始采集留在本机。

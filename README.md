@@ -3,11 +3,13 @@
 <p align="center">2025 年智能系统创新设计赛 · 小米杯</p>
 
 <p align="center">
-  <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&amp;play=1"><strong>▶ 观看全程</strong></a>
+  <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?edit=1"><strong>在线出题 · 运行 MuJoCo</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&amp;play=1">▶ 观看全程</a>
   &nbsp; · &nbsp;
   <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&amp;t=24.10&amp;view=camera&amp;play=1">前摄巡线</a>
   &nbsp; · &nbsp;
-  <a href="scene/MUJOCO.md">运行仿真</a>
+  <a href="scene/MUJOCO.md">本地仿真</a>
 </p>
 
 <p align="center">
@@ -16,13 +18,28 @@
   </a>
 </p>
 
-<p align="center"><b>08:09.70</b> · <b>64.89 m</b> · <b>14</b> 段 · <b>2</b> 次配送</p>
+<p align="center">示范录像　<b>08:09.70</b> · <b>64.89 m</b> · <b>14</b> 段 · <b>2</b> 次配送</p>
 
-小米四足机器人 CyberDog 2 从充电站出发，在 A-1 取货，沿黄线穿过 S 弯。它根据绿色箭头选择石板和限高杆路线，在 B-2 卸货，再从 B-1 取货。返程经过黄灯和坡道，反向巡线回到 A-2，卸货后倒车返桩。
+## 在线出题
+
+[**打开出题面板**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?edit=1)，选择 A 区取货位、B 区卸货位和路口箭头，拖动滑块设置黄灯与限高杆的位置。选好 **起跑阶段**，点击 **按题目起跑**。浏览器会在 MuJoCo 中重新计算关节运动、接触力和前摄画面，无需安装 Python 或 ROS。
+
+| 想试什么 | 打开题目 | 观察重点 |
+| :--- | :--- | :--- |
+| 换一条配送路线 | [01 · A-2 取货，右转去 B-1](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?stage=01&a=2&b=1&arrow=right&edit=1) | 去程先过坡道和黄灯，返程走限高杆和石板 |
+| 从黄线入口练巡线 | [03 · 去程偏移连续弯](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?stage=03&layout=offset&seek=1&single=1&edit=1) | 对照前摄、局部轨迹和盲区 |
+| 改黄灯位置 | [06 · 右转后遇到黄灯](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?stage=06&arrow=right&lamp=2.1&single=1&edit=1) | 观察 RGB-D 测距、停车和倒计时 |
+| 练返程与返桩 | [12 · 返程短 S 弯](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?stage=12&layout=short&seek=1&single=1&edit=1) · [14 · 倒车返桩](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?stage=14&single=1&edit=1) | 单段完成后可以接着跑到终点 |
+
+14 个阶段都能作为起点。中途起跑会按题目初始化已完成的装卸与选道。勾选 **只练本段** 会在段末暂停，点 **继续全程** 即可接上后续任务。**分享题目** 会复制本次参数和起跑阶段。
+
+建议使用支持 WebGL 2 的桌面 Chrome 或 Edge。首次加载约 26 MB，可边加载边出题。[网页仿真说明](scene/studio/README.md)介绍了传感器输入、模型边界和单文件离线版。
 
 ## 分段录像
 
-以下 14 段来自同一场 **MuJoCo 物理仿真**，时间为各段在全程中的起点。点击阶段名即可从该处观看，关闭 **自动连播** 可单独播放一段。顶部动图为加速节选，播放器默认按仿真原速播放。
+示范题从 A-1 取货，按左箭头走石板和限高杆，在 B-2 卸货、B-1 取货。返程经过黄灯和坡道，反向巡线回到 A-2，卸货后倒车返桩。
+
+以下 14 段来自同一场 **MuJoCo 物理仿真**。点击阶段名可从对应时间观看，关闭 **自动连播** 可单独播放一段。想改题重跑，点播放器右上角的 **在线出题**，起跑阶段会自动选中当前段。顶部动图为加速节选。
 
 | 去程　A → B | 返程　B → A |
 | :--- | :--- |
@@ -58,7 +75,7 @@
 
 ## 本地运行
 
-想换库位、箭头、障碍位置或练习赛道，可以在本机运行交互式仿真。默认从去程 S 弯开始。Windows 装好依赖后双击 `scene/launch.cmd`，也可以在独立的 Python 环境中运行以下命令。
+本地 Python 版也支持出题和选段，默认从去程 S 弯开始。Windows 装好依赖后双击 `scene/launch.cmd`，也可以在独立的 Python 环境中运行以下命令。
 
 ```bash
 cd scene
@@ -103,6 +120,7 @@ flowchart TD
 | 责任 | 入口 |
 | --- | --- |
 | MuJoCo 赛场、关节力矩、相机和交互 | [field.py](scene/physics/field.py)、[drive.py](scene/physics/drive.py)、[runtime.py](scene/physics/runtime.py)、[dashboard.py](scene/physics/dashboard.py) |
+| 浏览器出题、物理引擎和 RGB-D 相机 | [构建与验证](scene/studio/README.md)、[引擎](scene/studio/engine.js)、[前摄](scene/studio/sensor.js)、[阶段控制](scene/studio/console.py) |
 | 分段录像、前摄标记与网页播放器 | [采集与导出说明](scene/replay/README.md)、[capture.py](scene/replay/capture.py)、[player.js](scene/replay/web/player.js) |
 | 目标互斥、任务进度、取消和停止 | [Action 定义](xiaomi_interfaces/action/RunMission.action)、[node.py](xiaomi_cup/cup/node.py) |
 | 赛题规则、路线选择、库位顺序 | [route.py](xiaomi_cup/cup/route.py) |

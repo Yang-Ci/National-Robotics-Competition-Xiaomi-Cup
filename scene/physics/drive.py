@@ -2,9 +2,9 @@
 
 from math import acos, atan2, cos, hypot, sin, sqrt
 
-import mujoco as mj
 import numpy as np
 
+from .engine import mj
 from .feedback import Feedback
 from .robot import DT, FOOT, HIP, LEGS, LIMIT, LOWER, OFFSET, SHOULDER, TOE_X, UPPER
 

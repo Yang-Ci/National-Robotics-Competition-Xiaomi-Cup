@@ -34,6 +34,12 @@ jobs:
           npm run build
           npx playwright install --with-deps chromium
           npm test
+      - name: Run the public MuJoCo build in Chromium
+        working-directory: scene
+        run: |
+          python -m pip install -r requirements-mujoco.txt
+          npm run build:studio
+          npm run test:studio
   mujoco:
     runs-on: ubuntu-22.04
     env:

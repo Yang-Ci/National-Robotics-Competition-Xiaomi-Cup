@@ -561,6 +561,12 @@ function openChapter(index, startPlaying = false, seconds = 0, scroll = false) {
   epoch++;
   pause();
   chapter = index;
+  const lab = $("studio");
+  lab.href =
+    "https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?stage=" +
+    pad(chapter + 1) +
+    "&edit=1";
+  lab.title = "从第 " + pad(chapter + 1) + " 阶段出题并运行 MuJoCo";
   lastTick = -1;
   lastExposure = -1;
   repeat = false;

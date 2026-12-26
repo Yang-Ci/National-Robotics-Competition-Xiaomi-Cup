@@ -33,6 +33,7 @@ const feet = ["左前", "右前", "左后", "右后"].map((label) => {
   return [f.querySelector("b"), f.querySelector("i")];
 });
 function send(type, payload = {}) {
+  if (window.cupStudio) return window.cupStudio.send({ type, ...payload });
   if (ws?.readyState === WebSocket.OPEN)
     ws.send(JSON.stringify({ type, ...payload }));
 }
@@ -547,7 +548,9 @@ function draw(f) {
       ? " · 扰动 A"
       : f.options.perturbation === "second"
         ? " · 扰动 B"
-        : " · 本地仿真");
+        : window.cupStudio
+          ? " · 浏览器仿真"
+          : " · 本地仿真");
   text(
     "run-status",
     f.error
@@ -727,11 +730,9 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && state?.playing) send("pause");
 });
-function labels() {
-  const outbound = $("arrow").value === "left",
-    a = +$("a").value,
-    b = +$("b").value;
-  const names = [...state.stages];
+function stageLabels(stages, { a, b, arrow }) {
+  const outbound = arrow === "left";
+  const names = [...stages];
   names[1] = "A-" + a + " 取货";
   names[6] = "B-" + b + " 卸货";
   names[7] = "B-" + (3 - b) + " 取货";
@@ -740,6 +741,14 @@ function labels() {
   names[5] = "去程 · " + (outbound ? "限高杆" : "黄灯");
   names[9] = "返程 · " + (outbound ? "黄灯" : "限高杆");
   names[10] = "返程 · " + (outbound ? "坡道" : "石板");
+  return names;
+}
+function labels() {
+  const names = stageLabels(state.stages, {
+    a: +$("a").value,
+    b: +$("b").value,
+    arrow: $("arrow").value,
+  });
   options($("start"), names, +$("start").value);
   const canSeek = [2, 11].includes(+$("start").value);
   $("seek").disabled = !canSeek;
@@ -809,4 +818,20 @@ $("config").onsubmit = (e) => {
   $("editor").close();
   send("start", { options });
 };
-connect();
+if (window.cupStudio) {
+  window.cupStudio.connect({
+    prepare(spec, stages) {
+      stages = stageLabels(stages, spec.problem);
+      state = { options: spec, stages, playing: false };
+      options($("phase"), stages, spec.start);
+      text("chapter", pad(spec.start + 1) + " / " + stages.length);
+    },
+    frame(f) {
+      state = f;
+      draw(state);
+      busy("");
+    },
+    busy,
+    alertUser,
+  });
+} else connect();

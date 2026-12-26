@@ -1,5 +1,9 @@
 # 小米杯 · 铁蛋 2 的 MuJoCo 赛场
 
+[在线出题并选择起跑阶段](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/studio/?edit=1) · [观看示范录像](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/)
+
+浏览器版直接在设备上运行 MuJoCo。下面的步骤适用于需要 Python 引擎或 MuJoCo 原生窗口的本地版。
+
 ## 开始
 
 Windows 独立包请先完整解压。双击 **启动仿真.cmd** 会启动本地引擎及浏览器，直接从去程 S 弯起步。保持启动窗口打开，结束时在窗口里按 Ctrl+C。**原生窗口.cmd** 直接运行 MuJoCo Viewer。源码仓库中对应的入口为 `scene/launch.cmd` 与 `scene/launch.cmd native`。

@@ -6,10 +6,10 @@ from dataclasses import asdict, dataclass
 from math import atan2, cos, degrees, hypot, isfinite, sin
 
 import cv2
-import mujoco as mj
 import numpy as np
 from simulator import DT, Problem
 
+from .engine import mj
 from .paint import LAYOUTS
 from .runtime import DEFAULT, World, blind_distance, close_renderer, footprint, yaw_of
 
@@ -106,13 +106,21 @@ def ground_map(renderer, origin):
 
 
 class Dashboard:
+    world_type = World
+
+    def make_renderer(self, world):
+        return mj.Renderer(world.m, height=720, width=1152, max_geom=2500)
+
+    def store_image(self, rgb):
+        self.png = encoded(".png", rgb, cv2.IMWRITE_PNG_COMPRESSION, 1)
+
     def __init__(self, start=Start()):
         self.world = self.renderer = None
         self.playing = False
         self.rate = 1.0
         self.show_forces = False
         self.show_box = True
-        self.render_options = mj.MjvOption()
+        self.render_options = None
         self.version = 0
         self.select("follow")
         self.reset(start)
@@ -137,7 +145,7 @@ class Dashboard:
         sign = 0
         if spec.seek and seed:
             sign = (1 if spec.start == 2 else -1) * (1 if seed == 2025 else -1)
-        w = World(
+        w = self.world_type(
             spec.problem,
             spec.start,
             spec.single,
@@ -148,7 +156,7 @@ class Dashboard:
             spawn_error=(0.045 * sign, -0.06 * sign),
         )
         try:
-            renderer = mj.Renderer(w.m, height=720, width=1152, max_geom=2500)
+            renderer = self.make_renderer(w)
         except Exception:
             w.close()
             raise
@@ -156,7 +164,11 @@ class Dashboard:
         self.spec, self.world, self.renderer = spec, w, renderer
         self.frustum = self.near = self.depression = None
         w.eyes.inspect_exposure = self.inspect_exposure
-        self.cargo_geoms = np.flatnonzero((w.m.geom_bodyid == w.bin_id) & (w.m.geom_contype == 0))
+        if renderer is not None:
+            self.render_options = mj.MjvOption()
+            self.cargo_geoms = np.flatnonzero(
+                (w.m.geom_bodyid == w.bin_id) & (w.m.geom_contype == 0)
+            )
         self.png_tick = None
         self.version += 1
 
@@ -262,7 +274,7 @@ class Dashboard:
         return cv2.cvtColor(self.renderer.render(), cv2.COLOR_RGB2BGR)
 
     def plan_markers(self):
-        if self.view != "plan":
+        if self.view != "plan" or self.renderer is None:
             return None
         x, y, z = self.world.d.qpos[:3]
         direction = yaw_of(self.world.d)
@@ -299,7 +311,7 @@ class Dashboard:
         if self.png_tick != key:
             if rgb is None:
                 rgb = w.render_sensor()
-            self.png = encoded(".png", rgb, cv2.IMWRITE_PNG_COMPRESSION, 1)
+            self.store_image(rgb)
             self.png_tick = key
         if lane:
             state["line_offset"] = lane["offset"]
@@ -310,7 +322,13 @@ class Dashboard:
         # Sensor retains the exact RGB exposure, independent of observer orbit,
         # decoding delay and the one or two control steps since the last image.
         mapping = None
-        if self.view == "above" and not self.playing and lane and self.frustum is not None:
+        if (
+            self.renderer is not None
+            and self.view == "above"
+            and not self.playing
+            and lane
+            and self.frustum is not None
+        ):
             origin = self.frustum[0]
             top_view = ground_map(self.renderer, origin)
             front_view = ground_map(w.sensor, origin)
@@ -340,7 +358,9 @@ class Dashboard:
             lensDown=self.depression
             if captured
             else degrees(np.arcsin(np.clip(d.cam_xmat[w.cam, 8], -1, 1))),
-            frustum=overlay_pixels(self.renderer, self.frustum) if lane is not None else None,
+            frustum=overlay_pixels(self.renderer, self.frustum)
+            if lane is not None and self.renderer is not None
+            else None,
             lamp=w.eyes.range_pixel if captured else None,
             measuredGap=w.eyes.range_gap if captured else None,
             blindDistance=self.near if captured else blind_distance(d, w.cam),

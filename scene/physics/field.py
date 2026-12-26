@@ -3,13 +3,13 @@
 from math import cos, pi, radians, sin, tan
 from xml.etree import ElementTree as ET
 
-import mujoco as mj
 import numpy as np
 from simulator import ORIGIN, Problem
 
 from . import paint
 from .assets import png, rgba, visuals
 from .drive import FOOT, NOMINAL, toe_solutions
+from .engine import mj
 from .robot import add_robot, decorative, model_root, tag, value
 
 DEFAULT = Problem(1, 2, "left", 2.4, 2.8)

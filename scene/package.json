@@ -7,9 +7,12 @@
     "build": "node build.mjs",
     "test": "node tests/browser.mjs",
     "test:mujoco": "node tests/mujoco.mjs",
-    "test:replay": "node tests/replay.mjs"
+    "test:replay": "node tests/replay.mjs",
+    "build:studio": "node studio/build.mjs",
+    "test:studio": "node tests/studio.mjs"
   },
   "dependencies": {
+    "@mujoco/mujoco": "3.6.1",
     "three": "0.180.0"
   },
   "devDependencies": {

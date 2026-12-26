@@ -2,10 +2,9 @@
 
 from math import cos, sin
 
-import mujoco as mj
-
 from cup.inertial import LegIMU
 
+from .engine import leg_kinematics, mj
 from .robot import FOOT, HIP, LOWER, OFFSET, SHOULDER, TOE_X, UPPER
 
 
@@ -47,8 +46,5 @@ class Feedback:
         d.qvel[:3] = (est.vx, est.vy, 0.0)
         d.qvel[3:6] = rate
         d.qvel[6:] = dq
-        mj.mj_kinematics(m, d)
-        mj.mj_comPos(m, d)
-        mj.mj_comVel(m, d)
-        mj.mj_rne(m, d, 0, d.qfrc_bias)
+        leg_kinematics(m, d)
         return d
