@@ -189,6 +189,28 @@ footer {
 footer a:hover {
   color: var(--orange);
 }
+#studio {
+  background: var(--orange);
+  border-radius: 9px;
+  color: #181315;
+  font-weight: 650;
+  padding: 9px 13px;
+  white-space: nowrap;
+}
+#studio:hover {
+  background: #ff9869;
+}
+@media (max-width: 590px) {
+  .top-tools a:not(#studio) {
+    display: none;
+  }
+  .top-tools button span {
+    display: none;
+  }
+  #studio {
+    padding: 8px 10px;
+  }
+}
 .top-tools svg {
   width: 17px;
   height: 17px;
