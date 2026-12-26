@@ -66,6 +66,11 @@ def site(take, dest):
     credits = Path(__file__).resolve().parents[1] / "assets" / "cyberdog2"
     for name in ("NOTICE", "LICENSE"):
         shutil.copyfile(credits / name, dest / (name + ".txt"))
+    # Use the same image files for the local documentation and the public README.
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    (dest / "docs").mkdir(exist_ok=True)
+    for name in ("replay.webp", "mujoco-guidance.png"):
+        shutil.copyfile(docs / name, dest / "docs" / name)
     recording = compact(metadata(take))
     track = recording.pop("track")
     recording["track"] = {}

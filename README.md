@@ -1,50 +1,48 @@
-<h1 align="center">铁蛋 2 · 四足机器人自主配送</h1>
+<h1 align="center">铁蛋 2 · 自主配送</h1>
 
 <p align="center">2025 年智能系统创新设计赛 · 小米杯</p>
 
 <p align="center">
-  <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&amp;play=1"><strong>▶ 在线看完整任务</strong></a>
+  <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&amp;play=1"><strong>▶ 观看全程</strong></a>
   &nbsp; · &nbsp;
-  <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&amp;t=24.10&amp;view=camera&amp;play=1">从前摄看巡线</a>
+  <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&amp;t=24.10&amp;view=camera&amp;play=1">前摄巡线</a>
   &nbsp; · &nbsp;
   <a href="scene/MUJOCO.md">运行仿真</a>
-  &nbsp; · &nbsp;
-  <a href="docs/validation.md">验证记录</a>
 </p>
 
 <p align="center">
   <a href="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&amp;play=1">
-    <img src="docs/replay.webp" width="832" alt="点击观看整场 MuJoCo 录像。铁蛋 2 沿黄线过弯、跨越石板、通过限高杆并翻越坡道">
+    <img src="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/docs/replay.webp" width="832" alt="点击观看整场 MuJoCo 录像。铁蛋 2 沿黄线过弯、跨越石板、通过限高杆并翻越坡道">
   </a>
 </p>
 
-<p align="center"><b>08:09.70</b> 全程　 · 　<b>64.89 m</b> 行驶里程　 · 　<b>14</b> 个阶段　 · 　<b>2</b> 次配送</p>
+<p align="center"><b>08:09.70</b> · <b>64.89 m</b> · <b>14</b> 段 · <b>2</b> 次配送</p>
 
-铁蛋 2 从充电站出发，在 A-1 取货，沿黄线穿过 S 弯。它根据绿色箭头选择石板和限高杆路线，在 B-2 卸货，再从 B-1 取货。返程经过黄灯和坡道，反向巡线回到 A-2，卸货后倒车返桩。
+小米四足机器人 CyberDog 2 从充电站出发，在 A-1 取货，沿黄线穿过 S 弯。它根据绿色箭头选择石板和限高杆路线，在 B-2 卸货，再从 B-1 取货。返程经过黄灯和坡道，反向巡线回到 A-2，卸货后倒车返桩。
 
 ## 分段录像
 
-以下 14 段来自同一场 **MuJoCo 物理仿真**。点击阶段名即可在浏览器里观看，无需安装软件。默认自动连播，关闭后会在本段结束时停下。顶部动图为加速节选，播放器默认按仿真原速播放。
+以下 14 段来自同一场 **MuJoCo 物理仿真**，时间为各段在全程中的起点。点击阶段名即可从该处观看，关闭 **自动连播** 可单独播放一段。顶部动图为加速节选，播放器默认按仿真原速播放。
 
-| 全程时间 | 去程 | 全程时间 | 返程 |
-| ---: | :--- | ---: | :--- |
-| `00:00.00` | [01　离桩出发](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&play=1) | `04:07.20` | [08　B-1 取货](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=08&play=1) |
-| `00:15.60` | [02　A-1 取货](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=02&play=1) | `04:57.70` | [09　返程选道](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=09&play=1) |
-| `00:44.35` | [03　去程 S 弯](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&play=1) | `05:01.30` | [10　黄灯停车](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=10&play=1) |
-| `01:52.40` | [04　识别路口箭头](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=04&play=1) | `05:33.00` | [11　翻越坡道](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=11&play=1) |
-| `02:10.30` | [05　跨越石板](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=05&play=1) | `06:09.30` | [12　返程 S 弯](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=12&play=1) |
-| `02:40.05` | [06　通过限高杆](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=06&play=1) | `07:15.90` | [13　A-2 卸货](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=13&play=1) |
-| `03:27.05` | [07　B-2 卸货](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=07&play=1) | `07:47.75` | [14　倒车返桩](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=14&play=1) |
+| 去程　A → B | 返程　B → A |
+| :--- | :--- |
+| [**01　离桩出发**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=01&play=1)<br><sub>00:00.00　沿引道起步</sub> | [**08　B-1 取货**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=08&play=1)<br><sub>04:07.20　再次装货</sub> |
+| [**02　A-1 取货**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=02&play=1)<br><sub>00:15.60　扫码定位</sub> | [**09　返程选道**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=09&play=1)<br><sub>04:57.70　换道返程</sub> |
+| [**03　去程 S 弯**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&play=1)<br><sub>00:44.35　跟踪黄线</sub> | [**10　黄灯停车**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=10&play=1)<br><sub>05:01.30　倒数五秒</sub> |
+| [**04　识别箭头**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=04&play=1)<br><sub>01:52.40　向左转弯</sub> | [**11　翻越坡道**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=11&play=1)<br><sub>05:33.00　越过坡顶</sub> |
+| [**05　跨越石板**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=05&play=1)<br><sub>02:10.30　抬腿跨缝</sub> | [**12　返程 S 弯**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=12&play=1)<br><sub>06:09.30　识别出口</sub> |
+| [**06　通过限高杆**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=06&play=1)<br><sub>02:40.05　降低机身</sub> | [**13　A-2 卸货**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=13&play=1)<br><sub>07:15.90　再次交付</sub> |
+| [**07　B-2 卸货**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=07&play=1)<br><sub>03:27.05　首次交付</sub> | [**14　倒车返桩**](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=14&play=1)<br><sub>07:47.75　确认充电</sub> |
 
 **关键动作**　[前摄识别黄线](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&t=24.10&view=camera&play=1) · [低姿过杆](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=06&t=18.20&play=1) · [停车倒数 5 秒](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=10&t=7.90&play=1) · [反向巡线](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=12&t=18.70&view=camera&play=1) · [倒车入桩](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=14&t=8.00&play=1)
 
-选择 **双视角** 可以对照外部跟拍和机身前摄。放大前摄后，青点表示采纳的黄线内缘，白虚线表示估计中线。点 **隐藏标记** 可检查原始画面。点击 **复制当前链接** 可分享对应阶段、时间和视角。播放器自动选择画质，也可以手动选 **高清** 或 **流畅**。
+选择 **双视角** 可以对照外部跟拍和机身前摄。放大前摄后，青点表示采纳的黄线内缘，白虚线表示估计中线。点 **隐藏标记** 可查看无标注画面。点击 **复制当前链接** 可分享对应阶段、时间和视角。播放器自动选择画质，也可以手动选 **高清** 或 **流畅**。
 
 ## 铁蛋 2 如何巡线
 
 去返程共用同一个控制器，每次入弯都从空白局部坐标开始。它接收前置 RGB-D、惯性测量与关节反馈，不接收预设弯道点列、全局位置、绝对朝向或预期转向。
 
-[![去程 S 弯的局部拟合、预测轨迹与前摄识别结果，点击观看对应阶段](docs/mujoco-guidance.png)](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&t=24.10&play=1)
+[![去程 S 弯的局部拟合、预测轨迹与前摄识别结果，点击观看对应阶段](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/docs/mujoco-guidance.png)](https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/?stage=03&t=24.10&play=1)
 
 | 环节 | 方法 | 代码 |
 | --- | --- | --- |
@@ -54,7 +52,7 @@
 | 控制速度 | 每秒求解 20 次、每次预测 12 步，弯急时减速，持续失线或前方净空不足时停车 | [preview_control.py](xiaomi_cup/cup/preview_control.py) · [onboard.py](xiaomi_cup/cup/onboard.py) |
 | 确认出口 | 用开口角点配合横向黄线或紫色停靠区识别出口 | [opening.py](xiaomi_cup/cup/opening.py) |
 
-**仿真验证**　保持路线配置不变，只移动地面黄线，最大位移 19 cm。去程和返程的机身中心最大误差分别为 **1.83 cm** 和 **2.02 cm**。另两次人为截断外侧黄线的试验均触发保护停车。详见[验证记录](docs/validation.md)与[隔离实验](scene/physics/isolation.py)。
+**仿真验证**　保持路线配置不变，只移动地面黄线，最大位移 19 cm。去程和返程的机身中心最大误差分别为 **1.83 cm** 和 **2.02 cm**。另两次试验中，外侧黄线部分移出地垫，机器人均触发保护停车。详见[验证记录](docs/validation.md)与[隔离实验](scene/physics/isolation.py)。
 
 无图控制范围是去返程 S 弯。外部渲染、起跑初始化、评分以及其他赛段仍使用赛场几何或仿真状态。相机安装参数和场地来自公开资料与[赛题](2025年智能系统创新设计赛_小米杯__赛题-.pdf)的近似值，尚未在铁蛋 2 真机上验证。
 
