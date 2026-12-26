@@ -1,0 +1,644 @@
+"use strict";
+// MP4 time is local to a chapter. Recording ticks are global and never reset.
+const data = window.RECORDING;
+const $ = (id) => document.getElementById(id);
+const titleOf = [
+  "离桩出发",
+  "A-1 取货",
+  "去程 S 弯",
+  "识别路口箭头",
+  "跨越石板",
+  "通过限高杆",
+  "B-2 卸货",
+  "B-1 取货",
+  "返程选道",
+  "黄灯停车",
+  "翻越坡道",
+  "返程 S 弯",
+  "A-2 卸货",
+  "倒车返桩",
+];
+const notes = [
+  ["铁蛋 2 从充电站起身，沿引道进入 A 区，转向取货区的二维码。", "看离桩", 2],
+  [
+    "前摄读到 A-1。进入取货位，趴下等待装货确认，起身后退回通道。",
+    "看装货",
+    15.5,
+  ],
+  [
+    "从黄线入口建立局部轨迹。前摄看不到脚下时，用最近的观测和腿部里程计衔接。",
+    "看黄线识别",
+    24.1,
+  ],
+  [
+    "读取绿色箭头，确定去程走左侧通道。进入石板区前先转向并对正。",
+    "看箭头",
+    0.1,
+  ],
+  ["调整落脚点和抬腿高度，交替跨过石板之间的缝隙。", "看落脚", 11.1],
+  ["载货通过 40 cm 高的横杆。机身压低，货箱随身体一起下降。", "看过杆", 18.2],
+  [
+    "识别 B 区二维码，进入 B-2 卸货位。等待确认后，货箱变为空箱。",
+    "看卸货",
+    26.1,
+  ],
+  [
+    "穿过 B 区通道，在另一侧的 B-1 取货，装货确认后驶向返程入口。",
+    "看取货",
+    26.7,
+  ],
+  ["去程经过石板和限高杆，返程走另一条通道，前方是黄灯与坡道。", "看引道", 0.5],
+  [
+    "前摄定位黄灯并结合深度测距。前脚在距灯约 50 cm 处停稳，倒数 5 秒再出发。",
+    "看倒计时",
+    7.9,
+  ],
+  [
+    "调整步态和机身俯仰，上坡后越过平台，沿另一侧坡面回到水平地面。",
+    "看上坡",
+    3.5,
+  ],
+  [
+    "返程重新建立局部轨迹。前摄观测到出口与紫色停靠区后，结束反向巡线。",
+    "看返程巡线",
+    18.7,
+  ],
+  ["进入 A-2，完成第二次卸货。起身退回通道，准备对准充电站。", "看卸货", 17.4],
+  [
+    "对准起点后倒车入桩，趴下并等待仿真充电信号。收到确认后任务结束。",
+    "看返桩",
+    10.3,
+  ],
+];
+const pad = (n) => String(n).padStart(2, "0");
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+function clock(seconds, precise = false) {
+  const centis = Math.round(seconds * 100);
+  const s = precise ? Math.floor(centis / 100) : Math.floor(seconds + 0.0001);
+  return (
+    pad(Math.floor(s / 60)) +
+    ":" +
+    pad(s % 60) +
+    (precise ? "." + pad(centis % 100) : "")
+  );
+}
+const phases = data.phases.map(({ first }, i) => {
+  const count = (data.phases[i + 1]?.first ?? data.frames) - first;
+  return {
+    first,
+    count,
+    seconds: count / data.fps,
+    title: titleOf[i],
+    number: pad(i + 1),
+    notes: notes[i],
+  };
+});
+const main = $("follow"),
+  front = $("front"),
+  range = $("time"),
+  deck = $("deck"),
+  canvas = $("overlay"),
+  ctx = canvas.getContext("2d");
+const actions = {
+  A: "识别 A 区二维码",
+  B: "识别 B 区二维码",
+  arrow: "识别绿色箭头",
+};
+const params = new URLSearchParams(location.search);
+let chapter = 0,
+  mode = "both",
+  rate = 1,
+  marks = true,
+  playing = false,
+  buffering = false;
+let lastTick = -1,
+  lastExposure = -1,
+  epoch = 0,
+  dragging = false,
+  wasPlaying = false,
+  busyTimer,
+  noticeTimer,
+  repeat = false;
+let seekTarget = null,
+  frontOK = true,
+  animation = 0,
+  preloadIndex = -1;
+const txt = (id, value) => {
+  const node = $(id);
+  if (node.textContent !== value) node.textContent = value;
+};
+function icon(id, name) {
+  $(id)
+    .querySelector("use")
+    .setAttribute("href", "#i-" + name);
+}
+function notify(message) {
+  txt("notice", message);
+  $("notice").hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => ($("notice").hidden = true), 2600);
+}
+function href(index, time = 0, view = "both") {
+  const url = new URL(location.href);
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("stage", pad(index + 1));
+  if (time > 0) url.searchParams.set("t", time.toFixed(2));
+  if (view !== "both") url.searchParams.set("view", view);
+  return url.href;
+}
+const items = phases.map((phase, i) => {
+  const a = document.createElement("a");
+  a.className = "item";
+  a.href = href(i);
+  a.setAttribute("aria-label", "第 " + (i + 1) + " 段 " + phase.title);
+  a.innerHTML =
+    '<span class="num">' +
+    phase.number +
+    '</span><img alt="" width="96" height="54" src="media/' +
+    phase.number +
+    '-small.jpg"><b>' +
+    phase.title +
+    "</b><time>" +
+    clock(Math.round(phase.seconds)) +
+    "</time>";
+  a.title = phase.title + " · " + clock(phase.seconds, true);
+  a.onclick = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    openChapter(i, true, 0, true);
+  };
+  $("queue").append(a);
+  return a;
+});
+function highlight(scroll) {
+  items.forEach((el, i) => {
+    if (i === chapter) el.setAttribute("aria-current", "true");
+    else el.removeAttribute("aria-current");
+  });
+  const queue = $("queue"),
+    selected = items[chapter];
+  if (queue.scrollHeight > queue.clientHeight + 1) {
+    const a = selected.getBoundingClientRect(),
+      b = queue.getBoundingClientRect();
+    if (a.bottom > b.bottom - 8 || a.top < b.top + 8)
+      queue.scrollTop += a.top - b.top - (b.height - a.height) * 0.35;
+  }
+  if (
+    scroll &&
+    matchMedia("(max-width:950px)").matches &&
+    deck.getBoundingClientRect().top < 0
+  )
+    deck.scrollIntoView({ block: "start" });
+}
+function draw(frame) {
+  if (lastExposure === frame) return;
+  lastExposure = frame;
+  const sample = data.vision[frame];
+  ctx.clearRect(0, 0, 640, 480);
+  $("legend").hidden = !(mode === "camera" && sample);
+  if (!sample || !marks || mode === "outside") return;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const [x, y] of sample.edges) {
+    ctx.moveTo(x + 3, y);
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "#13232e";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = "#5dffe3";
+  ctx.fill();
+  ctx.beginPath();
+  let previous;
+  for (const [x, y] of sample.middle) {
+    if (previous && Math.hypot(x - previous[0], y - previous[1]) < 75)
+      ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+    previous = [x, y];
+  }
+  ctx.setLineDash([8, 6]);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#15293bc2";
+  ctx.stroke();
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+}
+function update(seconds, force = false) {
+  const p = phases[chapter];
+  const value = clamp(seconds || 0, 0, p.seconds);
+  const tick =
+    p.first + clamp(Math.floor(value * data.fps + 0.00001), 0, p.count - 1);
+  if (tick === lastTick && !force) return;
+  lastTick = tick;
+  if (!dragging) range.value = value;
+  range.style.setProperty("--percent", (100 * value) / p.seconds + "%");
+  range.setAttribute("aria-valuetext", clock(value, true));
+  txt("elapsed", clock(value, true));
+  const [act, exposure, mm, mms, tilt, loaded, count, message] =
+    data.track[tick];
+  const obs = data.vision[exposure];
+  let action = data.actions[act];
+  if (data.messages[message] && !count) action = data.messages[message];
+  txt("action", count ? "停车倒计时 " + count : actions[action] || action);
+  txt("velocity", (mms / 1000).toFixed(2));
+  txt("travel", (mm / 1000).toFixed(2));
+  txt("load", loaded ? "已载货" : "空箱");
+  $("load").classList.toggle("loaded", Boolean(loaded));
+  txt("extraLabel", obs?.near ? "最近可见地面" : "机身俯仰");
+  txt("extra", obs?.near ? obs.near.toFixed(1) : (tilt / 10).toFixed(1));
+  txt("extraUnit", obs?.near ? "cm" : "°");
+  $("counter").hidden = !count;
+  if (count) txt("counter", String(count));
+  // Use the presented front video frame, not the outside camera's media
+  // time, when a browser exposes individual decoded-frame timestamps.
+  if (!front.requestVideoFrameCallback || force || main.paused) draw(exposure);
+}
+function followExposure(_, metadata) {
+  const p = phases[chapter];
+  const index = clamp(
+    Math.round(metadata.mediaTime * data.fps),
+    0,
+    p.count - 1,
+  );
+  if (mode !== "outside") draw(data.track[p.first + index][1]);
+  front.requestVideoFrameCallback(followExposure);
+}
+function setView(next) {
+  if (!["both", "outside", "camera"].includes(next)) next = "both";
+  if (!frontOK && next !== "outside") {
+    notify("前摄未加载，仍可观看外部跟拍");
+    next = "outside";
+  }
+  mode = next;
+  deck.dataset.view = mode;
+  document
+    .querySelectorAll(".views button")
+    .forEach((el) =>
+      el.setAttribute("aria-pressed", String(el.dataset.view === mode)),
+    );
+  lastExposure = -1;
+  update(seekTarget ?? main.currentTime, true);
+  syncFront(true);
+}
+function busy(on) {
+  buffering = on;
+  clearTimeout(busyTimer);
+  $("waiting").hidden = true;
+  if (on)
+    busyTimer = setTimeout(() => {
+      $("waiting").hidden = false;
+      $("centerPlay").hidden = true;
+    }, 420);
+}
+function controls() {
+  const restart = repeat || main.ended;
+  const key = playing ? "pause" : restart ? "return" : "play";
+  icon("play", key);
+  icon("centerPlay", key);
+  $("centerPlay").hidden =
+    playing || dragging || !$("failure").hidden || buffering;
+  $("centerPlay").classList.toggle("replay", restart);
+  const label = playing ? "暂停" : restart ? "重新播放" : "播放";
+  for (const id of ["play", "centerPlay"])
+    $(id).setAttribute("aria-label", label);
+}
+function syncFront(force = false) {
+  if (mode === "outside" || !frontOK) {
+    front.pause();
+    return;
+  }
+  if (front.readyState < 1) return;
+  const t = seekTarget ?? main.currentTime;
+  const delta = t - front.currentTime;
+  if ((force || Math.abs(delta) > 0.12) && !front.seeking)
+    front.currentTime = clamp(t, 0, phases[chapter].seconds - 0.001);
+  if (main.paused || buffering || dragging || !playing) {
+    front.pause();
+    return;
+  }
+  if (front.playbackRate !== rate) front.playbackRate = rate;
+  if (front.paused && !front.ended) front.play().catch(() => {});
+}
+function animate() {
+  cancelAnimationFrame(animation);
+  if (!dragging && seekTarget == null) {
+    update(main.currentTime);
+    syncFront();
+    const remaining = phases[chapter].seconds - main.currentTime;
+    if (remaining < Math.max(3, 2 * rate) && $("continuous").checked)
+      preload(chapter + 1);
+  }
+  if (playing && !dragging) animation = requestAnimationFrame(animate);
+}
+function seek(seconds) {
+  const t = clamp(seconds, 0, phases[chapter].seconds - 0.001);
+  repeat = false;
+  update(t, true);
+  if (main.readyState > 0) {
+    seekTarget = null;
+    main.currentTime = t;
+    syncFront(true);
+  } else seekTarget = t;
+}
+function run() {
+  const current = epoch;
+  if (!$("failure").hidden) {
+    openChapter(chapter, true, 0, false);
+    return;
+  }
+  if (main.ended || repeat) seek(0);
+  playing = true;
+  controls();
+  main.playbackRate = rate;
+  main.play().catch((e) => {
+    if (current !== epoch || e.name === "AbortError") return;
+    playing = false;
+    busy(false);
+    controls();
+    if (e.name === "NotAllowedError") notify("点播放键开始观看");
+    else if (main.error) failure();
+  });
+  syncFront(true);
+  animate();
+}
+function pause() {
+  playing = false;
+  main.pause();
+  front.pause();
+  if (
+    frontOK &&
+    main.readyState >= 1 &&
+    front.readyState >= 1 &&
+    mode !== "outside"
+  ) {
+    syncFront(true);
+  }
+  busy(false);
+  cancelAnimationFrame(animation);
+  controls();
+}
+function toggle() {
+  if (playing) pause();
+  else run();
+}
+function preload(i) {
+  if (
+    i >= phases.length ||
+    i === preloadIndex ||
+    navigator.connection?.saveData
+  )
+    return;
+  preloadIndex = i;
+  for (const link of document.querySelectorAll("link[data-next]"))
+    link.remove();
+  for (const tail of mode === "outside" ? [""] : ["", "-front"]) {
+    const link = document.createElement("link");
+    link.rel = "prefetch";
+    link.as = "video";
+    link.dataset.next = "";
+    link.href = "media/" + phases[i].number + tail + ".mp4";
+    document.head.append(link);
+  }
+}
+function failure() {
+  pause();
+  $("failure").hidden = false;
+  txt("failText", "请检查网络连接，或直接打开本段录像。");
+  controls();
+}
+function openChapter(index, startPlaying = false, seconds = 0, scroll = false) {
+  if (!Number.isInteger(index) || index < 0 || index >= phases.length) return;
+  epoch++;
+  pause();
+  chapter = index;
+  lastTick = -1;
+  lastExposure = -1;
+  frontOK = true;
+  repeat = false;
+  const p = phases[chapter],
+    file = "media/" + p.number;
+  $("failure").hidden = true;
+  txt("badge", p.number);
+  txt("clipTitle", p.title);
+  txt("heading", p.title);
+  txt("description", p.notes[0]);
+  $("moment").querySelector("span").textContent = p.notes[1];
+  $("prev").disabled = chapter === 0;
+  $("next").disabled = chapter === phases.length - 1;
+  $("download").href = $("fallback").href = file + ".mp4";
+  txt("duration", clock(p.seconds, true));
+  range.max = p.seconds;
+  document.title = p.number + " " + p.title + " · 铁蛋 2 自主配送";
+  // Keep timeline URLs short. The share action also preserves a precise time.
+  try {
+    history.replaceState(null, "", href(chapter, seconds, mode));
+  } catch {}
+  highlight(scroll);
+  main.poster = file + ".jpg";
+  front.poster = file + "-front.jpg";
+  main.src = file + ".mp4";
+  front.src = file + "-front.mp4";
+  main.defaultPlaybackRate = front.defaultPlaybackRate = rate;
+  main.playbackRate = front.playbackRate = rate;
+  seekTarget = clamp(seconds, 0, p.seconds - 0.05);
+  update(seekTarget || 0, true);
+  controls();
+  if (startPlaying) run();
+}
+main.addEventListener("loadedmetadata", () => {
+  if (seekTarget != null) seek(seekTarget);
+  main.playbackRate = rate;
+  syncFront(true);
+});
+main.addEventListener("waiting", () => {
+  if (playing) {
+    busy(true);
+    front.pause();
+  }
+});
+main.addEventListener("playing", () => {
+  if (!playing) {
+    main.pause();
+    return;
+  }
+  busy(false);
+  controls();
+  syncFront(true);
+  animate();
+});
+main.addEventListener("canplay", () => {
+  if (!main.seeking) {
+    busy(false);
+    controls();
+  }
+});
+main.addEventListener("seeked", () => {
+  busy(false);
+  controls();
+  syncFront(true);
+  if (!dragging) update(main.currentTime, true);
+});
+main.addEventListener("ended", () => {
+  if (!main.ended) return;
+  pause();
+  repeat = true;
+  update(phases[chapter].seconds, true);
+  controls();
+  if ($("continuous").checked && chapter < phases.length - 1)
+    openChapter(chapter + 1, true);
+});
+main.addEventListener("error", () => {
+  if (main.error) failure();
+});
+front.addEventListener("loadedmetadata", () => syncFront(true));
+front.addEventListener("error", () => {
+  if (!front.error) return;
+  frontOK = false;
+  setView("outside");
+  notify("前摄视频暂时不可用，已切换至跟拍");
+});
+$("play").onclick = toggle;
+$("centerPlay").onclick = toggle;
+$("screen").onclick = (e) => {
+  if (!e.target.closest("button,.views,.edge-legend,.error-card")) toggle();
+};
+$("pop").onclick = () => setView("camera");
+$("retry").onclick = () => openChapter(chapter, true, 0);
+$("prev").onclick = () => openChapter(chapter - 1, true);
+$("next").onclick = () => openChapter(chapter + 1, true);
+$("moment").onclick = () => {
+  seek(phases[chapter].notes[2]);
+  run();
+};
+$("draw").onclick = () => {
+  marks = !marks;
+  $("draw").setAttribute("aria-pressed", String(marks));
+  txt("draw", marks ? "隐藏标记" : "显示标记");
+  lastExposure = -1;
+  update(main.currentTime, true);
+};
+document
+  .querySelectorAll(".views button")
+  .forEach((el) => (el.onclick = () => setView(el.dataset.view)));
+$("rate").onchange = () => {
+  rate = Number($("rate").value);
+  main.defaultPlaybackRate = front.defaultPlaybackRate = rate;
+  main.playbackRate = front.playbackRate = rate;
+  txt("rateLabel", rate + "×");
+};
+range.onpointerdown = (e) => {
+  dragging = true;
+  wasPlaying = playing;
+  pause();
+  range.setPointerCapture(e.pointerId);
+};
+range.oninput = () => {
+  const t = Number(range.value);
+  seek(t);
+  if (dragging) showTip(t / phases[chapter].seconds);
+};
+function release() {
+  if (!dragging) return;
+  dragging = false;
+  $("tip").hidden = true;
+  seek(Number(range.value));
+  controls();
+  if (wasPlaying) run();
+}
+range.onpointerup =
+  range.onpointercancel =
+  range.onlostpointercapture =
+    release;
+function showTip(f) {
+  const tip = $("tip");
+  tip.hidden = false;
+  tip.style.left = clamp(f * 100, 10, 90) + "%";
+  tip.value = clock(phases[chapter].seconds * clamp(f, 0, 1), true);
+}
+range.onpointermove = (e) => {
+  const box = range.getBoundingClientRect();
+  if (!dragging && e.pointerType === "mouse")
+    showTip((e.clientX - box.left) / box.width);
+};
+range.onpointerleave = () => {
+  $("tip").hidden = true;
+};
+function fullUI() {
+  const full =
+    document.fullscreenElement === deck || deck.classList.contains("expanded");
+  icon("fullscreen", full ? "close" : "frame");
+  $("fullscreen").setAttribute("aria-label", full ? "退出全屏" : "全屏");
+  document.body.style.overflow = deck.classList.contains("expanded")
+    ? "hidden"
+    : "";
+}
+async function fullscreen() {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else if (deck.classList.contains("expanded"))
+    deck.classList.remove("expanded");
+  else
+    try {
+      await deck.requestFullscreen();
+    } catch {
+      deck.classList.add("expanded");
+    }
+  fullUI();
+}
+$("fullscreen").onclick = fullscreen;
+document.addEventListener("fullscreenchange", fullUI);
+document.addEventListener("keydown", (e) => {
+  if (
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.target.closest("input,select,textarea")
+  )
+    return;
+  if (e.code === "Space" && !e.target.closest("button,a")) {
+    e.preventDefault();
+    toggle();
+  } else if (e.key.toLowerCase() === "f") fullscreen();
+  else if (e.key === "Escape" && deck.classList.contains("expanded"))
+    fullscreen();
+  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    seek(
+      main.currentTime +
+        (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 0.05 : 5),
+    );
+  }
+});
+$("share").onclick = async () => {
+  const to = href(chapter, main.currentTime, mode);
+  try {
+    await navigator.clipboard.writeText(to);
+    notify("已复制本段链接，含当前时间和视角");
+  } catch {
+    window.prompt("复制本段链接", to);
+  }
+};
+function fromURL() {
+  const i = Number(params.get("stage") || 1) - 1;
+  const t = Number(params.get("t"));
+  mode = ["camera", "outside", "both"].includes(params.get("view"))
+    ? params.get("view")
+    : "both";
+  $("continuous").checked = params.get("single") !== "1";
+  openChapter(
+    Number.isInteger(i) && i >= 0 && i < phases.length ? i : 0,
+    params.get("play") === "1",
+    Number.isFinite(t) ? Math.max(0, t) : 0,
+  );
+  setView(mode);
+}
+txt("total", clock(data.frames / data.fps, true));
+$("miles").innerHTML =
+  (Math.round(data.distance * 100) / 100).toFixed(2) + " <i>m</i>";
+txt("version", data.mujoco);
+fromURL();
+if (front.requestVideoFrameCallback)
+  front.requestVideoFrameCallback(followExposure);
