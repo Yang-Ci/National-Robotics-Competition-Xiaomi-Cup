@@ -46,6 +46,34 @@ def shade_shell(points, source, crease):
     return np.where(length > 1e-7, weighted / np.maximum(length, 1e-7), source)
 
 
+def keep_structure(link, points, groups):
+    """The exterior comes from the matching STEP drawing, once per part."""
+
+    def keep(i, condition):
+        g = groups[i].reshape(-1, 3, 2)
+        tri = points[g[:, :, 0]] * 1000
+        groups[i] = g[condition(tri)].reshape(-1, 2)
+
+    if link == "body":
+        # Outer and inner skins, grille, original faceted visor and ears.
+        # Keep the separate tail lip and rear support behind the side plates.
+        keep(
+            11,
+            lambda p: (
+                (p[:, :, 0].max(1) < -94) & ((p[:, :, 2].min(1) > 70) | (p[:, :, 2].max(1) < 66))
+            ),
+        )
+        for i in (12, 14, 15, 16, 17, 18, 19, 21):
+            groups[i] = groups[i][:0]
+        # Small obsolete lens mount in the visor.
+        keep(0, lambda p: p[:, :, 0].min(1) < 250)
+    elif link in ("hip", "hip_mirror"):
+        # The motor cap shares a material slot with the upper leg shell.
+        keep(2, lambda p: np.abs(p[:, :, 1]).min(1) > 50)
+        for i in (9, 10):
+            groups[i] = groups[i][:0]
+
+
 def convert(path):
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != DIGESTS[path.stem]:
@@ -69,6 +97,7 @@ def convert(path):
         columns = {a.get("semantic"): int(a.get("offset")) for a in inputs}
         indices = np.fromstring(block.findtext("p"), sep=" ", dtype=int)
         groups.append(indices.reshape(-1, len(inputs))[:, [columns["VERTEX"], columns["NORMAL"]]])
+    keep_structure(path.stem, points, groups)
     vertices, directions = np.concatenate(groups).T
     # ROS (forward, left, up) -> Three.js (forward, up, right).
     basis = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]])
@@ -81,7 +110,7 @@ def convert(path):
         limits = {0: 44, 1: 42, 11: 12, 12: 31, 14: 55, 15: 40, 17: 34, 18: 25, 21: 31}
         for i, g in enumerate(groups):
             s = slice(offset, offset + len(g))
-            if i in limits:
+            if i in limits and len(g):
                 adjusted[s] = shade_shell(points[vertices[s]], adjusted[s], limits[i])
             offset += len(g)
     shading = np.rint((adjusted @ basis) * 127)

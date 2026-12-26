@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import cv2
+import front
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "xiaomi_cup"))
 from cup.config import load_config  # noqa: E402
@@ -14,6 +15,7 @@ config = load_config()
 curve, _ = smooth(config.curve)
 qr = cv2.QRCodeEncoder_create()
 data = {
+    "rgb": front.description(),
     "curve": curve.round(5).tolist(),
     "track": dict(config.track),
     "codes": {

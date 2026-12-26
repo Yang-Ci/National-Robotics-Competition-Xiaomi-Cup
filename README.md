@@ -4,7 +4,21 @@
 
 > 实机部署前请阅读 [标定与上机检查](docs/hardware.md)。当前路线由赛题俯视图估算，步态、镜头和前脚偏移为初值。没有本机实测数据时，实机入口会拒绝启动。
 
-## 在三维赛场出题
+## 在 MuJoCo 里跑小米杯
+
+Windows 双击 `scene/launch.cmd`，或在安装好 Python 和 OpenGL 驱动的电脑上执行以下命令。
+
+```bash
+cd scene
+python -m pip install -r requirements-mujoco.txt
+python -m physics.server --open --play
+```
+
+默认从去程 S 弯开始。右侧显示机身前置相机送入 OpenCV 的 640 × 480 图像，点 **看盲区** 后暂停，再点俯视图里的黄线，就能检查它是否落在镜头画面内。**出题** 可选 A、B 库位、箭头和两处障碍的位置。切换 **全程** 或任选 14 段之一，支持逐步检查和手动装卸。
+
+12 个关节由电机力矩驱动，机身位姿由 MuJoCo 解算。巡线使用已知路形、模拟里程计和相机黄线修正。相机和步态参数用了公开资料和估计值。实机请单独标定。原生窗口可运行 `python -m physics.viewer --stage 3 --curve --single`，导出独立 MJCF 可运行 `python -m physics.export dist/mujoco`。详见 [MuJoCo 使用与验证](scene/MUJOCO.md)。
+
+## 在离线网页出题
 
 用 Chrome 或 Edge 打开构建好的 `scene/dist/arena.html`，等待“控制器就绪”。点击 **出题** 选择 A 区取货位、去程箭头、B 区卸货位和两个可移动障碍的位置。选择起跑阶段后点击 **开始运行**。勾选 **只练本段** 会在段尾停下，勾选 **手动确认** 则需要在四次装卸及返桩插线时确认。
 
@@ -48,16 +62,19 @@ flowchart TD
   R[相机和本机交互] --> S[Sample]
   L[LCM 定位与运控反馈] --> S
   P[离线仿真] --> S
+  G[MuJoCo 机身相机和关节状态] --> S
   S --> C
   C --> D[速度与步态控制]
   D --> M[Command]
   M --> P
+  M --> G
   M --> T[LCM 编码与看门狗]
   M --> V[语音]
 ```
 
 | 责任 | 入口 |
 | --- | --- |
+| MuJoCo 赛场、关节力矩、相机和交互 | [field.py](scene/physics/field.py)、[drive.py](scene/physics/drive.py)、[runtime.py](scene/physics/runtime.py)、[dashboard.py](scene/physics/dashboard.py) |
 | 目标互斥、任务进度、取消和停止 | [Action 定义](xiaomi_interfaces/action/RunMission.action)、[node.py](xiaomi_cup/cup/node.py) |
 | 赛题规则、路线选择、库位顺序 | [route.py](xiaomi_cup/cup/route.py) |
 | 状态推进、反馈确认、倒车入桩 | [controller.py](xiaomi_cup/cup/controller.py)、[interaction.py](xiaomi_cup/cup/interaction.py) |
@@ -72,7 +89,7 @@ flowchart TD
 ## 路线与控制
 
 1. 离桩后识别 A 区，连续三帧一致才确认取货位。趴下且收到完成反馈后允许装货。
-2. 沿 S 弯到路口。曲线采用 Catmull–Rom 插值和等弧长采样，只在当前进度附近搜索。用标定投影在赛道法线方向采样黄线，利用中位数绝对偏差抑制误检。纯追踪算法根据目标曲率调速。可见一边时降低速度，两边都应可见却持续缺线时停车。出口最后 54 cm 允许在 RGB 持续更新的条件下短时沿用最近一次有效修正。
+2. 沿 S 弯到路口。曲线采用 Catmull–Rom 插值和等弧长采样，只在当前进度附近搜索。用标定投影在赛道法线方向采样黄线，利用中位数绝对偏差抑制误检。纯追踪算法根据目标曲率调速。可见一边时降低速度，两边都应可见却持续缺线时停车。出口盲区允许在 RGB 持续更新时短暂沿用最近一次有效修正。使用前置相机地面投影时，还需提前识别车道末段或路口，并限制衔接距离、时间和横向误差。
 3. 绿箭头指示去程，另一侧为返程。左行下道经过石板和限高杆，右行上道经过坡道和黄灯。返程按相反顺序处理对应障碍。
 4. 黄灯通过颜色、圆度、视直径和已对齐深度判断。将读数换算为赛道纵向位置，取三帧中值。前脚距离目标约 50 cm，确认机身静止后依次播报 5 至 1。至少停满 5 秒，并等待语音进程结束。
 5. 在 B 区先卸货，再直接穿过通道到另一库位取货。若已对齐返程入口，直接驶入。返回 A 区另一库位卸货。

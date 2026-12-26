@@ -4,6 +4,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { T, scene, V } from "./kit.js";
 import { arena } from "./hall.js";
 import { mapFloor, origin, railX, lightX } from "./course.js";
+import data from "./map.json";
+import { frontMonitor } from "./camera.js";
 import { robot } from "./robot.js";
 import { simulator } from "./app.js";
 
@@ -17,6 +19,7 @@ renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.94;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.domElement.id = "scene-view";
 document.body.prepend(renderer.domElement);
 scene.background = new T.Color(0xcbd9e4);
 scene.fog = new T.FogExp2(0xb6c6d3, 0.01);
@@ -81,6 +84,7 @@ batch(roof);
 const setProblem = mapFloor();
 setProblem({ a: 1, b: 2, arrow: "left", rail: 2.8, lamp: 2.4 });
 const dog = robot();
+const monitor = frontMonitor();
 const views = () => ({
   arena: [[0, 0.04, 0], [7.4, 12.35, 14.7], 41],
   top: [[0, 0, 0], [0, 21, 0.02], 32],
@@ -110,8 +114,9 @@ function requestRender() {
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
-      controls.update();
+      if (controls.enabled) controls.update();
       renderer.render(scene, camera);
+      monitor.update(camera, frame);
     });
   }
 }
@@ -145,7 +150,35 @@ function shade() {
   renderer.shadowMap.needsUpdate = true;
 }
 function track(reset = false) {
-  if (!frame || !["model", "follow"].includes(view)) return;
+  if (!frame) return;
+  if (view === "camera") {
+    // The same rigid transform and off-centre pinhole as the native camera.
+    const { position, rotation, size, intrinsics } = data.rgb;
+    const toScene = ([x, y, z]) => V(x, z, -y);
+    const lens = toScene(position);
+    const aim = lens.clone().add(toScene(rotation[2]));
+    const up = toScene(rotation[1]).negate();
+    camera.position.copy(dog.body.localToWorld(lens));
+    camera.up.copy(up.transformDirection(dog.body.matrixWorld));
+    camera.lookAt(dog.body.localToWorld(aim));
+    roof.visible = shell.visible = true;
+    const [w, h] = size,
+      [fx, fy, cx, cy] = intrinsics,
+      n = 0.02;
+    camera.near = n;
+    camera.fov = (2 * Math.atan((0.5 * h) / fy) * 180) / Math.PI;
+    camera.projectionMatrix.makePerspective(
+      (-n * cx) / fx,
+      (n * (w - cx)) / fx,
+      (n * cy) / fy,
+      (-n * (h - cy)) / fy,
+      n,
+      camera.far,
+    );
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    return;
+  }
+  if (!["model", "follow"].includes(view)) return;
   const close = view === "model";
   const now = performance.now();
   const delta = Math.min(0.1, (now - previousTime) / 1000);
@@ -181,6 +214,8 @@ function track(reset = false) {
 }
 function select(name) {
   view = name;
+  controls.enabled = view !== "camera";
+  document.body.classList.toggle("onboard", view === "camera");
   cameraSelect.value = view;
   const rect = document.querySelector("#transport").getBoundingClientRect();
   const left =
@@ -193,6 +228,44 @@ function select(name) {
     availableH = Math.max(innerHeight * 0.32, innerHeight - top - bottom);
   const ratio = availableW / availableH;
   const focusRatio = Math.max(0.1, availableH / innerHeight);
+  camera.up.set(0, 1, 0);
+  const screen = renderer.domElement;
+  if (view === "camera") {
+    const margin = innerWidth < 940 ? 12 : 20;
+    const wide = availableW >= 960;
+    const narrow = innerWidth < 650;
+    const t = wide
+      ? 89
+      : narrow
+        ? Math.min(rect.top * 0.53, 296)
+        : Math.max(82, Math.min(185, rect.top * 0.27));
+    const bar = wide
+      ? Math.min(314, Math.max(210, innerWidth * 0.22)) + margin + 12
+      : 0;
+    const spaceLeft = Math.max(left, wide ? Math.max(233, bar - 62) : 0);
+    const h = Math.max(
+      120,
+      Math.min(
+        rect.top - t - margin,
+        (innerWidth - spaceLeft - bar - 2 * margin) * 0.75,
+      ),
+    );
+    const w = (h * 4) / 3;
+    screen.style.left =
+      Math.round(spaceLeft + (innerWidth - spaceLeft - bar - w) / 2) + "px";
+    screen.style.top =
+      Math.round(t + Math.max(0, rect.top - t - margin - h) / 2) + "px";
+    renderer.setSize(Math.round(w), Math.round(h));
+    camera.aspect = 4 / 3;
+    camera.clearViewOffset();
+    track();
+    shade();
+    requestRender();
+    return;
+  }
+  screen.style.left = screen.style.top = "";
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
   camera.setViewOffset(
     innerWidth,
     innerHeight,
@@ -236,8 +309,6 @@ function select(name) {
 }
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
   select(view);
 }
 function draw(current, a, b, t, reset = false) {
@@ -268,7 +339,16 @@ controls.addEventListener("change", () => {
   updateHall();
   requestRender();
 });
-cameraSelect.addEventListener("change", () => select(cameraSelect.value));
+cameraSelect.addEventListener("change", () => {
+  const name = cameraSelect.value;
+  if (name === "camera") {
+    if (!editor.hidden) document.querySelector("#close-editor").click();
+    if (document.querySelector("#observation").hidden)
+      document.querySelector("#vision").click();
+  }
+  select(name);
+});
+document.querySelector("#vision").addEventListener("click", requestRender);
 renderer.domElement.ondblclick = () => select(view);
 const cargo = document.querySelector("#cargo");
 cargo.addEventListener("click", () => {

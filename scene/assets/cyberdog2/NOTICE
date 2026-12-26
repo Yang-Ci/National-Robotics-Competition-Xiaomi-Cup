@@ -1,12 +1,30 @@
-Xiaomi CyberDog 2 simulation visuals
-Source: MiRoboticsLab, cyberdog_simulator, Apache License 2.0 (see LICENSE)
-https://github.com/MiRoboticsLab/cyberdog_simulator/tree/da6383903b9591e15432284e9356d840fd334c66/cyberdog_robot/cyberdog_description
-Source geometry: meshes/{body,abad,hip,hip_mirror,knee}.dae
-Joint layout and dimensions: xacro/{robot,leg,const}.xacro
+Xiaomi CyberDog 2 simulation visuals and mechanical reference data
 
-Modifications for this project: scene/tools/pack.py applies node transforms,
-changes axes, discards UVs, expands triangles, recomputes shell normals,
-quantizes positions and normals,
-and compresses the five visuals into visuals.bin. Scene materials, markings,
-poses and the removable competition bin are project-specific additions.
-This independent competition preview is not an official Xiaomi product.
+Sources by MiRoboticsLab, Apache License 2.0 (see LICENSE)
+
+cyberdog_simulator at da6383903b9591e15432284e9356d840fd334c66
+https://github.com/MiRoboticsLab/cyberdog_simulator/tree/da6383903b9591e15432284e9356d840fd334c66/cyberdog_robot/cyberdog_description
+meshes/{body,abad,hip,hip_mirror,knee}.dae
+xacro/{robot,leg,const}.xacro
+Joint layout, link dimensions, contact dimensions, inertial data, RGB mount
+and torque scale informed the competition model.
+
+Cyberdog_MD at f8de5c2d4266e8494817ff06fae2f7a8be24bc8f
+https://github.com/MiRoboticsLab/Cyberdog_MD/tree/f8de5c2d4266e8494817ff06fae2f7a8be24bc8f
+Cyberdog2-*.stp covering both back panels, chest, tail, middle panel, two
+leg covers and two side covers. Source blob IDs are pinned in cad_shells.py.
+
+Numeric reference calibration
+https://github.com/MiRoboticsLab/cyberdog_miloc/blob/26b92b186f51f558eee295ba060d34b2ea87f268/launch/calibration_parser.py
+Default RGB projection and orientation for the rectified pinhole approximation.
+No device-specific calibration or factory firmware is included.
+
+Project changes
+scene/tools/pack.py changes axes, omits overlapping shells and textures, and
+quantizes and compresses the remaining mesh data in visuals.bin. cad_shells.py,
+pack_covers.py and compact_cad.mjs tessellate, register, cull and simplify the
+external panel faces in covers.bin. robot_meshes.mjs exports the assembled
+visuals as per-link binary MSH files, also distributed in mujoco.zip.
+The visor, ears, lens details, materials, signs, cargo and stadium are project
+reconstructions. The MJCF, joint control and collision proxies are independent
+implementations for simulation. This is not an official Xiaomi product.

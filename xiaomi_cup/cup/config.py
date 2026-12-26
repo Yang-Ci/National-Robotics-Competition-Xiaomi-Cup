@@ -30,6 +30,7 @@ class CameraModel:
     yellow_high: tuple
     green_low: tuple
     green_high: tuple
+    ground_matrix: tuple = ()
 
 
 @dataclass(frozen=True)

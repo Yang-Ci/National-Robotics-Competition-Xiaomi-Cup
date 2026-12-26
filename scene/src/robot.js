@@ -23,6 +23,7 @@ function leg(body, root, part, front, side) {
   const thigh = group(abduction, 0, 0, -side * OFFSET);
   thigh.name = id + "_hip_joint";
   part(thigh, side > 0 ? "hip" : "hip_mirror");
+  part(thigh, side > 0 ? "leg-cover-left" : "leg-cover-right");
   const shin = group(thigh, 0, -UPPER, 0);
   shin.name = id + "_knee_joint";
   const knee = part(shin, "knee");
@@ -101,7 +102,18 @@ export function robot() {
     body = group(root);
   root.name = "Xiaomi CyberDog 2";
   const part = cyberdogParts();
-  details(body, part(body, "body"));
+  part(body, "body");
+  for (const name of [
+    "side-cover-left",
+    "side-cover-right",
+    "chest-cover",
+    "mid-cover",
+    "frame-tail",
+    "back-cover-1",
+    "back-cover-2",
+  ])
+    part(body, name);
+  details(body);
   const { bin, balls } = loadBox(body);
   bin.name = "Competition cargo";
   const legs = corners.map(([front, side]) =>

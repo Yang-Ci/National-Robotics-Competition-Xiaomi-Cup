@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tests/browser.mjs"
+    "test": "node tests/browser.mjs",
+    "test:mujoco": "node tests/mujoco.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
   },
   "devDependencies": {
     "esbuild": "0.25.10",
+    "meshoptimizer": "0.25.0",
     "playwright": "1.62.1",
     "pyodide": "0.27.7"
   }

@@ -12,3 +12,5 @@
 scene/assets/* text eol=lf
 scene/assets/cyberdog2/LICENSE text eol=lf
 scene/assets/cyberdog2/NOTICE text eol=lf
+*.cmd text eol=crlf
+*.zip binary

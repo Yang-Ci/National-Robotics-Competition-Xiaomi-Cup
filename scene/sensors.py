@@ -2,12 +2,13 @@
 
 import base64
 from dataclasses import replace
-from math import isfinite
+from math import cos, isfinite, sin
 
 import cv2
 import numpy as np
 
 from cup.benchmark import Scene
+from cup.lane import pixels
 from cup.model import Pose
 from cup.vision import observe
 
@@ -49,6 +50,7 @@ class Sensors:
         self.step = None
         self.last_tick = -100
         self.labels = {}
+        self.lane = None
 
     def capture(self, session, sample):
         control, tick = session.control, session.ticks
@@ -83,7 +85,16 @@ class Sensors:
                 pose.x - self.config.track["exit"], pose.y - (self.origin - 6.5), pose.yaw
             )
             probe = control.probe
-            sections = None if probe is None else (probe.expected_offset, probe.sections.tobytes())
+            sections = (
+                None
+                if probe is None
+                else (
+                    probe.expected_offset,
+                    probe.sections.tobytes(),
+                    probe.remaining,
+                    np.asarray(probe.junction).tobytes(),
+                )
+            )
             key = (sensor, sections, self.config.camera, self.config.curve)
             if session.warming and key in _seek_cache:
                 self.last_tick = tick
@@ -100,7 +111,13 @@ class Sensors:
                 cv2.circle(image, (120, 62), radius, (0, 255, 255), -1)
                 cv2.circle(depth, (120, 62), radius, z, -1)
             name = "light"
-        result = observe(name, image, session.now, model, depth=depth, probe=control.probe)
+        matches = [] if name == "curve" and not session.warming else None
+        result = observe(
+            name, image, session.now, model, depth=depth, probe=control.probe, lane_matches=matches
+        )
+        self.lane = None
+        if matches is not None:
+            self.lane = (matches, sample.pose, control.probe, result, model)
         self.last_tick = tick
         if key is not None:
             if len(_seek_cache) >= 8192:
@@ -135,13 +152,44 @@ class Sensors:
                 self.labels[name] = result.label
         return result
 
+    def lane_preview(self):
+        """One set of inliers in sensor pixels and in the 3D arena, at exposure time."""
+        matches, pose, probe, result, model = self.lane
+        c, s = cos(pose.yaw), sin(pose.yaw)
+        rows = []
+        if matches:
+            sections = probe.sections[[m[0] for m in matches]]
+            # Missing edges are omitted after the vectorized projection.
+            offsets = np.array([[0.0 if d is None else d for d in m[1:]] for m in matches])
+            x, y, nx, ny = sections.T[:, :, None]
+            forward, left = x + nx * offsets, y + ny * offsets
+            h, w = self.image.shape[:2]
+            u, v, _ = pixels(model, forward, left, w, h)
+            wx = self.origin - pose.y - s * forward - c * left
+            wz = self.config.track["exit"] - pose.x - c * forward + s * left
+            points = np.stack((u, v, wx.round(5), wz.round(5)), axis=2).tolist()
+            for stations, (index, *values) in zip(points, matches):
+                rows.append(
+                    [index, *[p if d is not None else None for d, p in zip(values, stations)]]
+                )
+        return {
+            "rows": rows,
+            "paired": bool(result.paired),
+            "quality": round(result.confidence, 3),
+            "offset": result.offset,
+            "probes": 0 if probe is None else len(probe.sections),
+        }
+
     def preview(self):
         if self.image is None:
             return None
-        width = 168
-        height = round(self.image.shape[0] * width / self.image.shape[1])
-        image = cv2.resize(self.image, (width, height), interpolation=cv2.INTER_AREA)
+        # Preserve every input pixel of the 320 x 240 lane image.
+        image = self.image
+        if self.lane is None:
+            height = round(image.shape[0] * 168 / image.shape[1])
+            image = cv2.resize(image, (168, height), interpolation=cv2.INTER_AREA)
         ok, png = cv2.imencode(".png", image)
         if not ok:
             return None
-        return [self.label, self.detail, base64.b64encode(png).decode("ascii"), self.image_id]
+        lane = self.lane_preview() if self.lane is not None else None
+        return [self.label, self.detail, base64.b64encode(png).decode("ascii"), self.image_id, lane]

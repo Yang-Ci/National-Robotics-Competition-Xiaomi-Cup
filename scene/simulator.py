@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, replace
 from math import hypot, isfinite, pi, sin
 
+import front
 from sensors import Sensors
 
 from cup.config import load_config
@@ -18,7 +19,13 @@ BASE = load_config()
 # Simulation-only shoulder height for the model with its 23.6 cm removable bin.
 # Do not infer a physical low-gait command or a safe clearance from this preview.
 CONFIG = replace(
-    BASE, profiles={**BASE.profiles, "crawl": replace(BASE.profiles["crawl"], height=0.139)}
+    BASE,
+    camera=front.camera(BASE.camera, BASE.profiles["curve"].height, 0.0),
+    profiles={
+        **BASE.profiles,
+        "crawl": replace(BASE.profiles["crawl"], height=0.136),
+        "curve": replace(BASE.profiles["curve"], pitch=0.0),
+    },
 )
 ORIGIN = 6.5 + CONFIG.track["aisle_to_curve"] - CONFIG.track["charger_to_bays"]
 
@@ -47,7 +54,7 @@ def chapters(problem):
         ("离桩起身", "离桩出发"),
         ("A", f"A-{problem.a} 取货"),
         ("进入 S 弯", "去程 S 弯"),
-        ("接近路口", "识别路口箭头"),
+        ("arrow", "识别路口箭头"),
         (first[0], "去程 · " + first[0]),
         (first[1], "去程 · " + first[1]),
         ("B", f"B-{problem.b} 卸货"),
@@ -60,7 +67,7 @@ def chapters(problem):
         ("对准充电站", "倒车返桩"),
     ]
     tags = {"A": f"A{problem.a}", "B": f"B{problem.b}", "arrow": problem.arrow}
-    route = mission(CONFIG)
+    route = mission(CONFIG, scan_from_lane=True)
     marks = []
     item = next(route)
     i = 0
@@ -78,14 +85,14 @@ def chapters(problem):
 
 
 class Session:
-    def __init__(self, problem, cards, start=0, single=False, manual=False):
+    def __init__(self, problem, cards, start=0, single=False, manual=False, seek_curve=False):
         self.problem = problem
         self.sensors = Sensors(CONFIG, cards, ORIGIN)
         self.stages, self.marks = chapters(problem)
         if type(start) is not int or not 0 <= start < len(self.stages):
             raise ValueError("无效的任务阶段")
         self.robot = Plant(problem.a, problem.b, problem.arrow)
-        self.control = Controller(CONFIG, 0.0)
+        self.control = Controller(CONFIG, 0.0, scan_from_lane=True)
         self.ticks = self.phase = self.index = self.visits = 0
         self.distance = self.speech_until = 0.0
         self.speech = ""
@@ -102,6 +109,15 @@ class Session:
             self.tick()
         if self.control.done:
             raise ValueError(self.control.error or "未抵达所选阶段")
+        if seek_curve:
+            if start not in (2, 11):
+                raise ValueError("巡线机位只支持去程或返程 S 弯")
+            while (
+                self.phase == start and self.control.step.kind != "curve" and not self.control.done
+            ):
+                self.tick()
+            if self.control.done or self.phase != start:
+                raise ValueError(self.control.error or "未抵达 S 弯")
         self.warming = False
         self.single = single
         self.manual = manual
@@ -185,7 +201,7 @@ class Session:
         if (
             self.ticks - image_id < 8
             and image_id > self.last_image
-            and (step.kind == "scan" or image_id - self.last_image >= 5)
+            and (step.kind in ("scan", "curve") or image_id - self.last_image >= 5)
         ):
             snapshot = self.sensors.preview()
             self.last_image = image_id
@@ -206,6 +222,7 @@ class Session:
             "forward": cmd.forward,
             "lateral": cmd.lateral,
             "turn": cmd.yaw,
+            "line_offset": float(c.curve.offset) if step.kind == "curve" and c.curve else None,
             "height": cmd.height if cmd.height is not None else 0.27,
             "pitch": cmd.pitch or 0,
             "lift": cmd.lift or 0.035,
@@ -248,6 +265,7 @@ def handle(raw):
             request["start"],
             request["single"],
             request["manual"],
+            request.get("seekCurve", False),
         )
         response = {"stages": session.stages, "frame": session.state()}
     elif request["type"] == "advance" and session:

@@ -27,7 +27,7 @@
 <div id="view-tools" class="glass">
   <button id="edit" title="出题与练习设置" aria-controls="editor" aria-expanded="true"><svg><use href="#settings"/></svg>出题</button>
   <div class="select camera"><svg><use href="#camera"/></svg><select id="camera-select" aria-label="机位">
-    <option value="follow">跟随</option><option value="model">铁蛋 2 近景</option><option value="arena">全场</option><option value="top">俯视</option><option value="a">出发区</option><option value="curve">S 弯</option><option value="stones">石板路</option><option value="rail">限高杆</option><option value="lamp">黄灯</option><option value="ramp">坡道</option><option value="b">B 区</option>
+    <option value="follow">跟随</option><option value="camera">狗头前视</option><option value="model">铁蛋 2 近景</option><option value="arena">全场</option><option value="top">俯视</option><option value="a">出发区</option><option value="curve">S 弯</option><option value="stones">石板路</option><option value="rail">限高杆</option><option value="lamp">黄灯</option><option value="ramp">坡道</option><option value="b">B 区</option>
   </select><svg class="chev"><use href="#chevron"/></svg></div>
   <button id="cargo" aria-pressed="true" title="显示或隐藏比赛货箱，仅改变画面" aria-label="显示或隐藏比赛货箱"><svg><use href="#box"/></svg><span>货箱</span></button>
 </div>
@@ -58,9 +58,20 @@
   <div id="badge"><i class="signal"></i><span id="status">准备中</span></div>
   <div id="metrics"><span id="speed">0.00 m/s</span><span id="load">空箱</span><span id="gait">趴下</span></div>
 </section>
+<canvas id="lane-overlay" aria-hidden="true" hidden></canvas>
+<section id="camera-hud" class="glass">
+ <div class="eyeline"><i class="signal"></i>仿真前视 <span id="turn-value">直行</span></div>
+ <div id="camera-stats" hidden>
+  <div><span id="lane-mode">等待黄线</span><b id="sample-count"></b></div>
+  <div><span>中线修正</span><b id="offset-value"></b></div>
+ </div>
+ <div id="camera-key" hidden><span class="legend-dot">黄线内缘</span><span class="legend-dash">估算中线</span>
+ <button id="show-points" aria-pressed="true">隐藏标记</button></div>
+ <div class="eye-actions"><button id="watch-out">去程巡线</button><button id="watch-in">返程巡线</button></div>
+</section>
 <aside id="observation" class="glass" hidden>
-  <div class="subheading"><b>视觉输入</b><small>模拟相机</small></div>
-  <div id="sensor"><img id="crop" alt="当前算法输入" hidden><span id="idle">等待识别</span></div>
+  <div class="subheading"><b>算法输入</b><small id="sensor-format">模拟相机</small><button id="expand-input" aria-expanded="false" aria-controls="sensor">放大</button></div>
+  <div id="sensor"><canvas id="lane-input" aria-hidden="true" hidden></canvas><img id="crop" alt="当前算法输入" hidden><span id="idle">等待识别</span></div>
   <div id="sense-title">暂无图像</div>
   <div id="sense-detail">等待识别</div>
   <div id="tags"><span id="tag-a">A-?</span><span id="tag-arrow">方向</span><span id="tag-b">B-?</span></div>

@@ -945,3 +945,249 @@ select option {
     display: none;
   }
 }
+
+#camera-hud {
+  display: none;
+  top: calc(var(--edge) + 80px);
+  left: var(--edge);
+  padding: 12px 14px;
+  border-radius: 13px;
+}
+.onboard:not(.open) #camera-hud {
+  display: block;
+}
+.eyeline {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#turn-value {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--aqua);
+}
+.eye-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.eye-actions button {
+  border: 1px solid var(--line);
+  background: #ffffff0b;
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.eye-actions button:hover {
+  background: #ffffff25;
+}
+.onboard #observation {
+  width: clamp(210px, 22vw, 314px);
+}
+.onboard #sensor,
+.onboard #crop {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4/3;
+}
+.onboard #tags {
+  display: none;
+}
+@media (max-width: 780px) {
+  #camera-hud {
+    top: 116px;
+    padding: 9px;
+  }
+  .onboard #observation {
+    width: 162px;
+  }
+  .eyeline {
+    font-size: 11px;
+  }
+  .eye-actions button {
+    font-size: 11px;
+    padding: 5px;
+  }
+}
+@media (max-width: 415px) {
+  .onboard #observation {
+    width: 143px;
+  }
+  #turn-value {
+    padding-left: 4px;
+  }
+}
+
+#lane-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+#sensor {
+  position: relative;
+}
+#lane-input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+}
+#expand-input {
+  display: none;
+  color: var(--aqua);
+  font-size: 12px;
+  padding: 1px 3px;
+}
+.onboard #expand-input {
+  display: block;
+}
+.onboard #observation .subheading {
+  display: flex;
+  gap: 6px;
+}
+.onboard #observation {
+  pointer-events: auto;
+}
+.onboard #observation.enlarged {
+  inset: 49% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(740px, calc(100vw - 26px), calc((100dvh - 215px) * 1.3333));
+  box-shadow: 0 0 0 100vmax #05132388;
+  z-index: 2;
+}
+#camera-stats {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 10px;
+  font-size: 12px;
+  color: #c6d8e6;
+}
+#camera-stats div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#camera-stats b {
+  font-weight: 500;
+  color: white;
+}
+#camera-key {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  color: #d7e3ee;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#camera-key span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.legend-dot:before,
+.legend-dash:before {
+  content: "";
+  display: block;
+}
+.legend-dot:before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #42f4d3;
+}
+.legend-dash:before {
+  width: 13px;
+  border-top: 2px dashed white;
+}
+#show-points {
+  padding: 2px 6px;
+  color: var(--aqua);
+  grid-column: 1/-1;
+  background: #68ecd415;
+  border-radius: 6px;
+}
+#show-points:hover {
+  background: #68ecd42b;
+}
+@media (max-width: 850px) {
+  .onboard #observation:not(.enlarged) #sensor-format {
+    display: none;
+  }
+  .onboard #observation .subheading {
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+  #camera-key {
+    font-size: 10px;
+    gap: 6px;
+  }
+  #camera-stats {
+    font-size: 11px;
+    gap: 3px;
+    margin: 8px 0;
+  }
+}
+@media (max-width: 535px) {
+  .onboard #observation:not(.enlarged) {
+    width: 39vw;
+  }
+  #camera-hud {
+    top: 103px;
+    padding: 7px 9px;
+    max-width: 48vw;
+  }
+  #camera-stats {
+    margin: 7px 0;
+  }
+  #camera-key {
+    padding-top: 7px;
+  }
+  .eye-actions {
+    margin-top: 6px;
+  }
+}
+@media (max-height: 540px) {
+  #camera-stats,
+  #camera-key span {
+    display: none;
+  }
+  #camera-hud {
+    top: 66px;
+  }
+  .onboard #observation:not(.enlarged) {
+    display: block;
+    width: 150px;
+    top: 64px;
+  }
+  .onboard #telemetry {
+    display: none;
+  }
+}
+
+body.onboard {
+  background: #172535;
+}
+.onboard #scene-view {
+  position: fixed;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px #c3daf52e,
+    0 14px 40px #08121d66;
+}
+@media (max-width: 959px) and (min-width: 650px) {
+  .onboard #observation:not(.enlarged) {
+    width: 168px;
+    top: 96px;
+  }
+  .onboard #camera-hud {
+    top: 92px;
+  }
+}

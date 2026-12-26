@@ -68,6 +68,7 @@ export async function runtimeBundle() {
   }
   add("cup/course.yaml", readFileSync("../xiaomi_cup/cup/course.yaml"));
   add("simulator.py", readFileSync("simulator.py"));
+  add("front.py", readFileSync("front.py"));
   add("sensors.py", readFileSync("sensors.py"));
   return Buffer.from(zipSync(resources)).toString("base64");
 }

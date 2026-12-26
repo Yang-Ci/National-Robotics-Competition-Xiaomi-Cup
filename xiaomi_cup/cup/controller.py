@@ -10,11 +10,11 @@ from .trajectory import Curve
 
 
 class Controller:
-    def __init__(self, config: Config, now: float):
+    def __init__(self, config: Config, now: float, *, scan_from_lane=False):
         self.config = config
         self.drive = Drive(config)
         self.watch = Watch()
-        self.plan = mission(config)
+        self.plan = mission(config, scan_from_lane=scan_from_lane)
         self.step = next(self.plan)
         self.start = self.previous = self.entered = now
         self.done = False
@@ -219,7 +219,8 @@ class Controller:
         if not fresh:
             return self._lost("弯道图像超时")
         visible = path.incorporate(v)
-        exit_zone = path.remaining <= 0.54 and 0 <= self.previous - path.frame <= 5.0
+        exit_zone = path.exit_observed(self.previous)
+        path.in_blind_zone = not visible and exit_zone
         if not visible and not exit_zone:
             return self._lost("丢失黄线")
         if v.both_visible and not v.paired and not exit_zone:

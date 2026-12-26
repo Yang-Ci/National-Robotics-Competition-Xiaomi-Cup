@@ -103,9 +103,15 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
       use.setAttribute("href", "#" + icon);
   }
   let lastImage = null;
+  const preset = new URLSearchParams(location.search).get("sim");
+  const onboard = preset === "camera" || preset === "return";
   function updateSensor(f) {
     const image = f.observation;
-    const recent = image && f.tick - image[3] <= 60;
+    const recent =
+      image &&
+      (image[4]
+        ? f.kind === "curve" && f.tick - image[3] <= 3
+        : f.tick - image[3] <= 60);
     const marker = f.recognized;
     label("tag-a", marker.A ? marker.A.replace("A", "A-") : "A-?");
     label("tag-b", marker.B ? marker.B.replace("B", "B-") : "B-?");
@@ -144,6 +150,17 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
   function notify(f, running) {
     if (pending) return;
     if (!$("observation").hidden) updateSensor(f);
+    if ($("camera-select").value === "camera") {
+      const turn = (f.turn * 180) / Math.PI;
+      label(
+        "turn-value",
+        Math.abs(turn) < 0.5
+          ? f.forward > 0.005
+            ? "直行"
+            : "静止"
+          : (turn > 0 ? "左转 " : "右转 ") + Math.abs(turn).toFixed(1) + "°/s",
+      );
+    }
     const finished = f.done || f.boundary;
     const phase = f.boundary ? f.phase - 1 : f.phase;
     const status = f.error
@@ -258,13 +275,14 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
     }
     stage.value = String(chosen);
   }
-  async function prepare(startNow = false) {
+  async function prepare(startNow = false, seekCurve = false) {
     const seq = ++ticket;
     pending = true;
     driver.stop();
     const p = problem();
     lastSettings = {
       problem: p,
+      seekCurve,
       start: chosen,
       single: $("single").checked,
       manual: $("manual").checked,
@@ -290,7 +308,7 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
     run.disabled = $("apply").disabled = false;
     showStages(data.stages);
     driver.paint();
-    if (startNow) driver.play();
+    if (startNow && !document.hidden) driver.play();
   }
   function start() {
     if (pending) return;
@@ -303,7 +321,11 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
     else driver.play();
   }
   function change() {
-    if (!["follow", "model", "arena", "top"].includes($("camera-select").value))
+    if (
+      !["follow", "camera", "model", "arena", "top"].includes(
+        $("camera-select").value,
+      )
+    )
       select("follow");
     prepare();
   }
@@ -348,7 +370,7 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
     chosen = +stage.value;
     change();
   };
-  $("restart").onclick = () => prepare();
+  $("restart").onclick = () => prepare(false, !!lastSettings?.seekCurve);
   $("jump").onclick = () => {
     driver.stop();
     panel(true);
@@ -376,6 +398,7 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
       panel(false);
   });
   document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented) return;
     if (e.key === "Escape") {
       panel(false);
       return;
@@ -390,7 +413,9 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) driver.stop();
   });
-  widthQuery.addEventListener("change", () => panel(!widthQuery.matches));
+  widthQuery.addEventListener("change", () =>
+    panel(!widthQuery.matches && $("camera-select").value !== "camera"),
+  );
   panel(!widthQuery.matches);
   // Show the model immediately while the embedded CPython runtime starts.
   const preview = {
@@ -410,7 +435,18 @@ export function simulator({ draw, select, scenario, resize, widthQuery }) {
   };
   const pose = new Gait().update(preview);
   draw(preview, pose, pose, 0, true);
-  const init = prepare();
+  function watch(index) {
+    chosen = index;
+    $("single").checked = true;
+    $("rate").value = "1";
+    panel(false);
+    select("camera");
+    if ($("observation").hidden) $("vision").click();
+    return prepare(true, true);
+  }
+  $("watch-out").onclick = () => watch(2);
+  $("watch-in").onclick = () => watch(11);
+  const init = onboard ? watch(preset === "return" ? 11 : 2) : prepare();
   return {
     driver,
     prepare,

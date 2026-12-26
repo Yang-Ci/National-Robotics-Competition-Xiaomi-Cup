@@ -16,7 +16,20 @@ def bay_label(text):
 
 def read_bay(bgr, ocr=False):
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    code, _, _ = cv2.QRCodeDetector().detectAndDecode(gray)
+    detector = cv2.QRCodeDetector()
+    code, _, _ = detector.detectAndDecode(gray)
+    if not code and gray.shape[1] >= 480:
+        # A distant 20 cm card may have only two camera pixels per QR module.
+        # Retry a bounded, centre-facing crop, keeping its actual quiet zone.
+        h, w = gray.shape
+        region = gray[: 3 * h // 4, w // 4 : -w // 4]
+        for scale in (2, 3):
+            if not region.size or max(region.shape) * scale > 1080:
+                break
+            enlarged = cv2.resize(region, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+            code, _, _ = detector.detectAndDecode(enlarged)
+            if code:
+                break
     if code or not ocr:
         return bay_label(code)
     import pytesseract
@@ -52,7 +65,7 @@ def arrow(hsv, model):
     return results[0] if len(results) == 1 else ""
 
 
-def lamp(mask, depth, model):
+def lamp(mask, depth, model, *, project_lamp=None):
     # Depth must be registered to colour, never resized from a different viewpoint.
     if depth is None or mask.shape != depth.shape:
         return False, None
@@ -78,11 +91,24 @@ def lamp(mask, depth, model):
         # whose apparent angular size is incompatible with the aligned depth.
         diameter = 2 * r * (z + 0.10) / (model.fx * w)
         if 0.12 <= diameter <= 0.30:
-            ranges.append(z)
+            # Optional calibration for a pitched RGB-D sensor. Reject implausible
+            # diameters in optical coordinates before converting to a forward gap.
+            ranges.append(z if project_lamp is None else project_lamp(x, y, r, z))
     return True, min(ranges) if ranges else None
 
 
-def observe(stage, bgr, stamp, model, depth=None, ocr=False, probe=None):
+def observe(
+    stage,
+    bgr,
+    stamp,
+    model,
+    depth=None,
+    ocr=False,
+    probe=None,
+    *,
+    lane_matches=None,
+    project_lamp=None,
+):
     if stage in ("A", "B"):
         return Vision(stamp, label=read_bay(bgr, ocr))
     hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
@@ -90,8 +116,8 @@ def observe(stage, bgr, stamp, model, depth=None, ocr=False, probe=None):
         return Vision(stamp, label=arrow(hsv, model))
     yellow = cv2.inRange(hsv, model.yellow_low, model.yellow_high)
     if stage == "curve":
-        return estimate(yellow, stamp, probe, model)
+        return estimate(yellow, stamp, probe, model, matches=lane_matches)
     if stage == "light":
-        ok, distance = lamp(yellow, depth, model)
+        ok, distance = lamp(yellow, depth, model, project_lamp=project_lamp)
         return Vision(stamp, depth_ok=ok, light_range=distance)
     return Vision()

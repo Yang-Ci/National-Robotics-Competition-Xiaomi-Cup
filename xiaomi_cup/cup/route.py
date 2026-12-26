@@ -86,23 +86,36 @@ def lane(config, lower, outbound, from_lower=None):
     yield walk("离开环道", leave, t["junction"] if outbound else near)
 
 
-def mission(config):
+def mission(config, *, scan_from_lane=False):
+    """Use the lane's near end for a calibrated, fixed forward camera.
+
+    The transport's default launch sequence is retained for other sensors.
+    Both sequences travel the same approach distances.
+    """
     t = config.track
     yield Step("stand", "离桩起身")
     yield walk("离桩", FORWARD, t["exit"], "bay")
     yield turn(RIGHT)
+    approach = walk("抵达 A 区", RIGHT, t["charger_to_bays"])
+    if scan_from_lane:
+        yield approach
     a = int((yield Step("scan", "A"))[-1])
     yield say(f"A区库位{a}")
-    yield walk("抵达 A 区", RIGHT, t["charger_to_bays"])
+    if not scan_from_lane:
+        yield approach
     yield from service(t, "A", a, "取货")
     yield turn(LEFT)
     yield walk("进入 S 弯", LEFT, t["aisle_to_curve"])
     yield turn(FORWARD)
     yield Step("curve", "去程 S 弯", FORWARD, profile="curve", timeout=150.0)
     yield turn(LEFT)
-    yield walk("接近路口", LEFT, t["curve_to_junction"], "bay")
+    junction = walk("接近路口", LEFT, t["curve_to_junction"], "bay")
+    if not scan_from_lane:
+        yield junction
     direction = yield Step("scan", "arrow")
     yield say("左侧路线" if direction == "left" else "右侧路线")
+    if scan_from_lane:
+        yield junction
     yield from lane(config, direction == "left", True)
     yield turn(LEFT)
     b = int((yield Step("scan", "B"))[-1])

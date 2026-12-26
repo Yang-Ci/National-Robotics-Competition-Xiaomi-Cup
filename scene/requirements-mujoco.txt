@@ -1,0 +1,7 @@
+# Native MuJoCo viewer and local browser console. No ROS or Xiaomi hardware SDK.
+mujoco==3.2.7
+glfw>=2.6,<3
+aiohttp>=3.10,<4
+numpy>=1.23,<2
+opencv-python-headless>=4.8,<4.12
+PyYAML>=6,<7

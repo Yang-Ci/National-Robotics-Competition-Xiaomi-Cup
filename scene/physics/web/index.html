@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101318" />
+    <title>铁蛋 2 · 小米杯 | MuJoCo</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/view.js" defer></script>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" class="icons">
+      <defs>
+        <symbol id="play" viewBox="0 0 24 24">
+          <path
+            d="M6 3 21 12 6 21Z"
+            fill="currentColor"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="pause" viewBox="0 0 24 24">
+          <path d="M8 5v14M16 5v14" stroke-width="4" />
+        </symbol>
+        <symbol id="next" viewBox="0 0 24 24">
+          <path d="M19 5v14M5 5l10 7-10 7Z" />
+        </symbol>
+        <symbol id="reset" viewBox="0 0 24 24">
+          <path d="M4 10a8.4 8.4 0 1 1 2 8M4 4v6h6" />
+        </symbol>
+        <symbol id="settings" viewBox="0 0 24 24">
+          <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
+          <circle cx="8" cy="7" r="2.2" />
+          <circle cx="16" cy="17" r="2.2" />
+        </symbol>
+        <symbol id="expand" viewBox="0 0 24 24">
+          <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+        </symbol>
+        <symbol id="camera" viewBox="0 0 24 24">
+          <path d="m3 7 4 0 2-3h6l2 3h4v13H3Z" />
+          <circle cx="12" cy="13" r="4" />
+        </symbol>
+        <symbol id="close" viewBox="0 0 24 24">
+          <path d="m5 5 14 14m0-14L5 19" />
+        </symbol>
+        <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="badge" viewBox="0 0 36 36">
+          <path
+            d="M6 20 4 9l8 4h12l8-4-2 11-5 7H11Z"
+            stroke-width="2.3"
+            stroke-linejoin="round"
+          />
+          <path d="m10 19 4 1m12-1-4 1m-6 3h4" stroke-width="2.4" />
+        </symbol>
+        <symbol id="grid" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="2" />
+          <rect x="14" y="3" width="7" height="7" rx="2" />
+          <rect x="3" y="14" width="7" height="7" rx="2" />
+          <rect x="14" y="14" width="7" height="7" rx="2" />
+        </symbol>
+      </defs>
+    </svg>
+    <div id="shell">
+      <header>
+        <div class="brand">
+          <svg><use href="#badge" /></svg>
+        </div>
+        <div>
+          <h1>小米杯 <span>/</span> 铁蛋 2</h1>
+          <small>CYBERDOG 2 &nbsp; · &nbsp; ROBOTICS</small>
+        </div>
+        <div class="engine">
+          <i></i><span id="engine">MuJoCo</span><b>本地物理仿真</b>
+        </div>
+        <button id="edit" class="primary">
+          <svg><use href="#settings" /></svg>出题
+        </button>
+      </header>
+      <main>
+        <article id="field">
+          <div class="visual" id="arena">
+            <canvas
+              id="scene"
+              width="1152"
+              height="720"
+              aria-label="MuJoCo 赛道外部机位，可拖动旋转"
+            ></canvas>
+            <canvas
+              id="ground"
+              width="1152"
+              height="720"
+              aria-hidden="true"
+            ></canvas>
+            <div class="float top">
+              <span class="chip"><i></i><b id="run-status">准备中</b></span
+              ><span class="chip" id="stage">去程 S 弯</span
+              ><button
+                id="sight"
+                class="chip"
+                title="在俯视图上查看前置相机可见地面"
+                aria-pressed="false"
+              >
+                看盲区
+              </button>
+            </div>
+            <button
+              data-zoom="arena"
+              class="float expand icon"
+              title="放大赛场"
+              aria-label="放大赛场"
+            >
+              <svg><use href="#expand" /></svg>
+            </button>
+            <div class="float bottom">
+              <nav id="view" aria-label="机位">
+                <button data-view="follow" aria-pressed="true">跟随</button
+                ><button data-view="detail">近景</button
+                ><button data-view="behind">后方</button
+                ><button data-view="above">俯视</button
+                ><button data-view="plan">全场</button>
+              </nav>
+              <button
+                class="chip"
+                id="load"
+                title="切换外部视图中的货箱，载荷和碰撞仍保留"
+                aria-pressed="true"
+              >
+                空箱
+              </button>
+            </div>
+            <output id="subtitle" hidden></output>
+          </div>
+          <div id="motion">
+            <div>
+              速度<strong><b id="speed">—</b><em>m/s</em></strong>
+            </div>
+            <div>
+              机身俯仰<strong><b id="pitch">—</b><em>°</em></strong>
+            </div>
+            <div>
+              实际里程<strong><b id="distance">—</b><em>m</em></strong>
+            </div>
+            <div id="feet">
+              <button
+                id="forces-toggle"
+                title="显示或隐藏 MuJoCo 接触力箭头"
+                aria-pressed="false"
+              >
+                足底接触力 <em>N</em><i></i>
+              </button>
+              <div id="forces"></div>
+            </div>
+          </div>
+        </article>
+        <article id="perception">
+          <div class="heading">
+            <svg><use href="#camera" /></svg>
+            <h2>前置相机</h2>
+            <small>RGB &nbsp;640 × 480</small>
+          </div>
+          <div class="visual" id="eye">
+            <canvas
+              id="rgb"
+              width="640"
+              height="480"
+              aria-label="机身前置相机无损 RGB 图像"
+            ></canvas>
+            <canvas
+              id="marks"
+              width="640"
+              height="480"
+              aria-hidden="true"
+            ></canvas>
+            <button
+              data-zoom="eye"
+              class="float expand icon"
+              title="放大相机"
+              aria-label="放大相机"
+            >
+              <svg><use href="#expand" /></svg>
+            </button>
+            <div class="float bottom">
+              <span id="mode" class="chip">前视</span
+              ><button id="overlay" aria-pressed="true">识别标记</button>
+            </div>
+          </div>
+          <section id="readings">
+            <div class="legend">
+              <span><i class="sample"></i>黄线采样点</span
+              ><span><i class="estimate"></i>估计中线</span
+              ><small id="hz"></small>
+            </div>
+            <div class="reading">
+              <span id="senseLabel">有效采样</span><b id="matches">—</b>
+            </div>
+            <div class="reading">
+              <span id="offsetLabel">横向修正</span><b id="offset">—</b>
+            </div>
+            <div class="reading">
+              <span id="angleLabel">镜头下俯角</span><b id="angle">—</b>
+            </div>
+            <div class="reading">
+              <span
+                id="nearLabel"
+                title="从镜头垂足到画面底边中心射线与水平地面的交点"
+                >最近可见地面</span
+              ><b id="blind">—</b>
+            </div>
+            <p id="info">使用小米公开参考参数。近处黄线在镜头盲区内。</p>
+          </section>
+        </article>
+      </main>
+      <section id="console">
+        <div class="task">
+          <div class="names">
+            <svg><use href="#grid" /></svg><span id="chapter">03 / 14</span>
+            <label class="select"
+              ><select id="phase" aria-label="选择起跑阶段"></select
+              ><svg><use href="#down" /></svg
+            ></label>
+          </div>
+          <span id="problem"></span><span id="time">00:00.00</span>
+        </div>
+        <div id="timeline" aria-label="任务阶段"></div>
+        <div class="row">
+          <button id="toggle" class="primary">
+            <svg><use href="#play" /></svg><span>运行</span>
+          </button>
+          <button
+            id="step"
+            class="icon"
+            title="单步前进 0.05 秒"
+            aria-label="单步前进 0.05 秒"
+          >
+            <svg><use href="#next" /></svg>
+          </button>
+          <button
+            id="restart"
+            class="icon"
+            title="复位选定的起跑阶段"
+            aria-label="复位"
+          >
+            <svg><use href="#reset" /></svg>
+          </button>
+          <label class="select rate"
+            ><select id="rate" aria-label="仿真倍速">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option></select
+            ><svg><use href="#down" /></svg
+          ></label>
+          <div class="shortcuts">
+            <button data-go="0">全程</button
+            ><button data-go="2">去程巡线</button
+            ><button data-go="11">返程巡线</button>
+          </div>
+        </div>
+        <div id="alert" role="status" hidden></div>
+      </section>
+      <footer>
+        <span>拖动旋转 · 滚轮缩放 · 双击复位机位</span
+        ><span>空格暂停 / 运行　→ 单步</span
+        ><span id="steps">物理 500 Hz　控制 20 Hz</span>
+      </footer>
+    </div>
+    <dialog id="editor">
+      <form id="config">
+        <div class="heading">
+          <h2>设置赛题</h2>
+          <button class="icon" id="cancel" type="button" aria-label="关闭">
+            <svg><use href="#close" /></svg>
+          </button>
+        </div>
+        <div class="form-body">
+          <div class="choices">
+            <label
+              >A 区取货位<select id="a">
+                <option value="1">A-1</option>
+                <option value="2">A-2</option>
+              </select></label
+            >
+            <label
+              >B 区卸货位<select id="b">
+                <option value="1">B-1</option>
+                <option value="2">B-2</option>
+              </select></label
+            >
+          </div>
+          <label
+            >路口箭头<select id="arrow">
+              <option value="left">左转 · 石板与限高杆优先</option>
+              <option value="right">右转 · 坡道与黄灯优先</option>
+            </select></label
+          >
+          <div class="choices">
+            <label
+              >黄灯位置 <b id="lampValue"></b
+              ><input type="range" id="lamp" min="1" max="3.4" step=".1"
+            /></label>
+            <label
+              >限高杆位置 <b id="railValue"></b
+              ><input type="range" id="rail" min="1" max="3.4" step=".1"
+            /></label>
+          </div>
+          <p>位置从坡道或石板路靠 B 区的一端起算。返程自动选择另一条路线。</p>
+          <label>起跑阶段<select id="start"></select></label>
+          <label class="check"
+            ><input type="checkbox" id="seek" />直接从黄线入口起步</label
+          >
+          <label class="check"
+            ><input type="checkbox" id="single" />只练本段，完成后暂停</label
+          >
+          <label class="check"
+            ><input
+              type="checkbox"
+              id="manual"
+            />手动确认装卸和接通充电线</label
+          >
+          <div class="actions">
+            <button type="button" id="random">随机一题</button
+            ><button class="primary" type="submit">加载并运行</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+    <div id="loading" role="status">
+      <div class="spinner"></div>
+      <span id="status">连接 MuJoCo 引擎…</span>
+    </div>
+  </body>
+</html>

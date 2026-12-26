@@ -25,6 +25,8 @@ class Vision:
     both_visible: bool = True
     depth_ok: bool = False
     light_range: Optional[float] = None
+    tail_gap: Optional[float] = None
+    junction: bool = False
 
 
 @dataclass(frozen=True)
