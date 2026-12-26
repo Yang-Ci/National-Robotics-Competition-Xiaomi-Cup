@@ -1,0 +1,14 @@
+Offline runtime for the independent 3D competition simulator
+
+Pyodide 0.27.7, Mozilla Public License 2.0
+Unmodified release files. Source and build instructions:
+https://github.com/pyodide/pyodide/tree/0.27.7
+Python 3.12.7, Python Software Foundation License
+https://github.com/python/cpython/tree/v3.12.7
+Emscripten 3.1.58
+https://github.com/emscripten-core/emscripten/tree/3.1.58
+NumPy 2.0.2, PyYAML 6.0.2 and OpenCV-Python 4.10.0.84 are embedded as unmodified wheels from the
+Pyodide package lock. Their original notices are present in the wheels.
+
+The embedded runtime executes the cup package from this project with simulated
+sensor events. No ROS, LCM or physical robot transport is included.

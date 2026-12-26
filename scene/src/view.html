@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>小米杯 · 铁蛋 2 配送仿真</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="box" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4"/></symbol>
+  <symbol id="random" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3.5" d="M8 8h.01M16 16h.01M8 16h.01M16 8h.01M12 12h.01"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M8 6l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6L3 9m0-6v6h6"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14m10-14v14" stroke-width="4"/></symbol>
+  <symbol id="step" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7z" fill="currentColor"/><path d="M19 5v14"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M3 6h5m5 0h8M3 17h10m5 0h3"/><circle cx="10" cy="6" r="2.5"/><circle cx="16" cy="17" r="2.5"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13-1q4 4 0 8m3-11q7 7 0 14"/></symbol>
+</defs></svg>
+<header class="glass">
+  <span class="symbol"><svg><use href="#box"/></svg></span>
+  <div><h1>小米杯 · 配送仿真</h1><small><i class="signal"></i><span id="runtime-label">载入控制器</span><span class="machine">　/　CyberDog 2</span></small></div>
+</header>
+<div id="view-tools" class="glass">
+  <button id="edit" title="出题与练习设置" aria-controls="editor" aria-expanded="true"><svg><use href="#settings"/></svg>出题</button>
+  <div class="select camera"><svg><use href="#camera"/></svg><select id="camera-select" aria-label="机位">
+    <option value="follow">跟随</option><option value="model">铁蛋 2 近景</option><option value="arena">全场</option><option value="top">俯视</option><option value="a">出发区</option><option value="curve">S 弯</option><option value="stones">石板路</option><option value="rail">限高杆</option><option value="lamp">黄灯</option><option value="ramp">坡道</option><option value="b">B 区</option>
+  </select><svg class="chev"><use href="#chevron"/></svg></div>
+  <button id="cargo" aria-pressed="true" title="显示或隐藏比赛货箱，仅改变画面" aria-label="显示或隐藏比赛货箱"><svg><use href="#box"/></svg><span>货箱</span></button>
+</div>
+<aside id="editor" class="glass">
+  <div class="panel-title"><h2>出题</h2><button id="shuffle"><svg><use href="#random"/></svg>随机一题</button><button id="close-editor" class="square" aria-label="收起出题面板"><svg><use href="#close"/></svg></button></div>
+  <div class="row"><span>A 区取货</span><div class="switch">
+    <label><input type="radio" name="a" value="1" checked>A-1</label><label><input type="radio" name="a" value="2">A-2</label></div></div>
+  <div class="row"><span>去程箭头</span><div class="switch">
+    <label><input type="radio" name="arrow" value="left" checked>← 左</label><label><input type="radio" name="arrow" value="right">右 →</label></div></div>
+  <div class="row"><span>B 区卸货</span><div class="switch">
+    <label><input type="radio" name="b" value="1">B-1</label><label><input type="radio" name="b" value="2" checked>B-2</label></div></div>
+  <div class="route"><div><small>去</small><span id="outgoing">石板路 → 限高杆</span></div><div><small>回</small><span id="returning">黄灯 → 坡道</span></div></div>
+  <div class="rule"></div>
+  <div class="subheading"><b>障碍位置</b><small>距石板或坡道末端</small></div>
+  <label class="slider"><span>限高杆</span><input id="rail" type="range" min="1" max="3.4" step="0.1" value="2.8"><output id="rail-value">2.8 m</output></label>
+  <label class="slider"><span>黄灯</span><input id="lamp" type="range" min="1" max="3.4" step="0.1" value="2.4"><output id="lamp-value">2.4 m</output></label>
+  <div class="rule"></div>
+  <label class="subheading" for="stage"><b>起跑阶段</b><small id="stages-total">14 个阶段</small></label>
+  <div class="select phase"><select id="stage" aria-label="起跑阶段"><option>01　离桩出发</option></select><svg class="chev"><use href="#chevron"/></svg></div>
+  <div class="options">
+    <label><input type="checkbox" id="single">只练本段</label>
+    <label title="四次装卸和最后插线均需你按键确认"><input type="checkbox" id="manual">手动确认</label>
+  </div>
+  <button id="apply" class="primary" disabled><svg><use href="#play"/></svg>开始运行</button>
+</aside>
+<section id="telemetry" class="glass">
+  <button id="vision" aria-expanded="false" aria-controls="observation" title="查看模拟相机输入和算法结果">感知<svg class="chev"><use href="#chevron"/></svg></button>
+  <div id="badge"><i class="signal"></i><span id="status">准备中</span></div>
+  <div id="metrics"><span id="speed">0.00 m/s</span><span id="load">空箱</span><span id="gait">趴下</span></div>
+</section>
+<aside id="observation" class="glass" hidden>
+  <div class="subheading"><b>视觉输入</b><small>模拟相机</small></div>
+  <div id="sensor"><img id="crop" alt="当前算法输入" hidden><span id="idle">等待识别</span></div>
+  <div id="sense-title">暂无图像</div>
+  <div id="sense-detail">等待识别</div>
+  <div id="tags"><span id="tag-a">A-?</span><span id="tag-arrow">方向</span><span id="tag-b">B-?</span></div>
+</aside>
+<div id="voice" class="glass" hidden><svg><use href="#mic"/></svg><span></span></div>
+<div id="message" class="glass" role="status" hidden></div>
+<div id="transport" class="glass">
+  <div class="headline"><span id="chapter">01 / 14</span><strong id="phase">离桩出发</strong><span id="action">等待启动</span><time id="elapsed">00:00</time></div>
+  <nav id="progress" aria-label="选择起跑阶段"></nav>
+  <div class="actions">
+    <button id="run" class="primary" disabled><svg><use href="#play"/></svg><span>载入中</span></button>
+    <button id="restart" class="square" aria-label="重置到所选阶段" title="重置到所选阶段"><svg><use href="#reset"/></svg></button>
+    <button id="forward" class="square" aria-label="单步前进 0.05 秒" title="单步前进 0.05 秒"><svg><use href="#step"/></svg></button>
+    <div class="select rate"><select id="rate" aria-label="仿真倍速"><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option><option value="16">16×</option></select><svg class="chev"><use href="#chevron"/></svg></div>
+    <span class="flex"></span><span id="metres">0.0 m</span><span id="visits">装卸 0/4</span>
+    <button id="jump"><svg><use href="#settings"/></svg>换阶段</button>
+  </div>
+</div>
+<script id="runtime" type="application/octet-stream">/*RUNTIME*/</script>
+<script>
+try { /*BUNDLE*/ }
+catch (error) {
+  console.error(error);
+  document.getElementById("runtime-label").textContent="未能启动";
+  const message=document.getElementById("message");
+  message.hidden=false;
+  message.textContent="无法启动三维仿真。请用支持 WebGL 2 和 WebAssembly 的 Chrome 或 Edge 打开此文件。";
+}
+</script>
+</body></html>

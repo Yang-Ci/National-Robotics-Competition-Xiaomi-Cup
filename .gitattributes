@@ -3,3 +3,12 @@
 *.md text eol=lf
 *.action text eol=lf
 *.pdf binary
+*.bin binary
+*.js text eol=lf
+*.mjs text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+scene/assets/* text eol=lf
+scene/assets/cyberdog2/LICENSE text eol=lf
+scene/assets/cyberdog2/NOTICE text eol=lf

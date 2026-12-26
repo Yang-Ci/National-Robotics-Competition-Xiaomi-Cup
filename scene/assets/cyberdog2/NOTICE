@@ -1,0 +1,12 @@
+Xiaomi CyberDog 2 simulation visuals
+Source: MiRoboticsLab, cyberdog_simulator, Apache License 2.0 (see LICENSE)
+https://github.com/MiRoboticsLab/cyberdog_simulator/tree/da6383903b9591e15432284e9356d840fd334c66/cyberdog_robot/cyberdog_description
+Source geometry: meshes/{body,abad,hip,hip_mirror,knee}.dae
+Joint layout and dimensions: xacro/{robot,leg,const}.xacro
+
+Modifications for this project: scene/tools/pack.py applies node transforms,
+changes axes, discards UVs, expands triangles, recomputes shell normals,
+quantizes positions and normals,
+and compresses the five visuals into visuals.bin. Scene materials, markings,
+poses and the removable competition bin are project-specific additions.
+This independent competition preview is not an official Xiaomi product.
