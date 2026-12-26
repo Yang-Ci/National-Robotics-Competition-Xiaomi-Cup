@@ -5,6 +5,7 @@ from math import acos, atan2, cos, hypot, sin, sqrt
 import mujoco as mj
 import numpy as np
 
+from .feedback import Feedback
 from .robot import DT, FOOT, HIP, LEGS, LIMIT, LOWER, OFFSET, SHOULDER, TOE_X, UPPER
 
 L2 = hypot(TOE_X, LOWER)
@@ -82,7 +83,9 @@ class Walk:
 
     def __init__(self, m, d, x, y, yaw, height=0.244, ground=flat):
         self.model, self.data = m, d
-        self.ground = ground
+        self.terrain = self.ground = ground
+        self.noise = None
+        self.feedback = None
         self.x, self.y, self.yaw = x, y, yaw
         self.height, self.pitch = height, 0.0
         self.clock = 0.0
@@ -134,9 +137,31 @@ class Walk:
             x = foothold(x, y, c)
         return x, y, self.ground(x, y) + FOOT - 0.0005
 
-    def plan(self, dt, cmd):
+    def sensor_mode(self, enabled):
+        """Change odometry frames at a standstill, with no change to the plant."""
+        if enabled == (self.feedback is not None):
+            return
+        if enabled:
+            self.feedback = Feedback(self.model, self.noise)
+            self.ground = flat
+            d = self.feedback.read(self.data.time, self.data.sensordata)
+        else:
+            self.feedback = None
+            self.ground = self.terrain
+            d = self.data
+        self.x, self.y = d.qpos[:2]
+        self.yaw = yaw_of(d)
+        # A handoff need not coincide with four-foot support. Bring both
+        # diagonals to the mat instead of freezing a swing foot in mid-air.
+        self.feet = [(*d.site_xpos[site, :2], FOOT - 0.0005) for site in self.toes]
+        self.q = d.qpos[7:].copy()
+        self.speed.fill(0)
+        self.clock = 0.0
+        self.stride = [None] * 4
+        self.running = False
+
+    def plan(self, dt, cmd, d):
         v, w, r = cmd.forward, cmd.lateral, cmd.yaw
-        d = self.data
         c, s = cos(self.yaw), sin(self.yaw)
         self.x += dt * (c * v - s * w)
         self.y += dt * (s * v + c * w)
@@ -224,9 +249,10 @@ class Walk:
         return supports
 
     def servo(self, cmd, n):
-        m, d = self.model, self.data
+        m, plant = self.model, self.data
         dt = DT * n
-        supports = self.plan(dt, cmd)
+        d = self.feedback.read(plant.time, plant.sensordata) if self.feedback else plant
+        supports = self.plan(dt, cmd, d)
         c, s = cos(self.yaw), sin(self.yaw)
         vx = cmd.forward * c - cmd.lateral * s
         vy = cmd.forward * s + cmd.lateral * c
@@ -256,14 +282,21 @@ class Walk:
                     d.xaxis[k + 1, 0] * (y - d.xanchor[k + 1, 1])
                     - d.xaxis[k + 1, 1] * (x - d.xanchor[k + 1, 0])
                 )
-        d.ctrl[:] = np.clip(tau, -LIMIT, LIMIT)
-        mj.mj_step(m, d, nstep=n)
+        plant.ctrl[:] = np.clip(tau, -LIMIT, LIMIT)
+        mj.mj_step(m, plant, nstep=n)
+        if self.feedback:
+            # mj_step left sensor data at the beginning of the last substep.
+            # Refresh the acquisition after integration before the next servo.
+            mj.mj_forward(m, plant)
 
     def advance(self, cmd, dt=0.05):
         ticks = round(dt / DT)
         for i in range(0, ticks, 2):
             self.servo(cmd, min(2, ticks - i))
-        mj.mj_forward(self.model, self.data)
+        if self.feedback:
+            self.feedback.read(self.data.time, self.data.sensordata)
+        else:
+            mj.mj_forward(self.model, self.data)
         self.contacts = [0.0] * 4
         force = np.empty(6)
         for j, ct in enumerate(self.data.contact):

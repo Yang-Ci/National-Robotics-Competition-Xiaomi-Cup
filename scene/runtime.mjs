@@ -50,6 +50,7 @@ export async function runtimeBundle() {
     "__init__",
     "config",
     "controller",
+    "rig",
     "model",
     "motion",
     "light",

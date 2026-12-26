@@ -11,6 +11,7 @@ from cup.config import load_config
 from cup.controller import Controller
 from cup.motion import project
 from cup.route import mission
+from cup.safety import Watch
 from cup.sim import Plant
 
 DT = 0.05
@@ -85,7 +86,9 @@ def chapters(problem):
 
 
 class Session:
-    def __init__(self, problem, cards, start=0, single=False, manual=False, seek_curve=False):
+    def __init__(
+        self, problem, cards, start=0, single=False, manual=False, seek_curve=False, warm_lane=None
+    ):
         self.problem = problem
         self.sensors = Sensors(CONFIG, cards, ORIGIN)
         self.stages, self.marks = chapters(problem)
@@ -106,7 +109,16 @@ class Session:
         # Warm the same generator, filters, integrators and safety timers. No teleporting
         # into a fresh controller with an empty cargo or an incorrect return branch.
         while self.phase < start and not self.control.done:
-            self.tick()
+            if warm_lane is not None and self.control.step.kind == "curve":
+                # Practice reset only. Skip an earlier completed chapter's
+                # lane without ever running the legacy planar lane algorithm.
+                self.robot.pose = warm_lane(self.phase)
+                self.control.watch = Watch()
+                self.control._advance()
+                self.index += 1
+                self.ticks += 1
+            else:
+                self.tick()
         if self.control.done:
             raise ValueError(self.control.error or "未抵达所选阶段")
         if seek_curve:

@@ -10,6 +10,11 @@ import numpy as np
 from .camera import Camera
 from .depth import front_range, metres
 from .interaction import Inputs, local_inputs
+from .model import Vision
+from .onboard import Navigator
+from .platform_sensors import LaneSource
+from .preview_control import Limits
+from .rig import load_optics
 from .transport import Robot
 
 
@@ -103,7 +108,7 @@ class Sensors:
 
 
 class Hardware:
-    def __init__(self, node, config, ocr, tap_code):
+    def __init__(self, node, config, ocr, tap_code, lane_camera=""):
         config.require_hardware()
         if not which("espeak-ng"):
             raise RuntimeError("请先安装 espeak-ng")
@@ -111,9 +116,20 @@ class Hardware:
             import pytesseract
 
             pytesseract.get_tesseract_version()
+        self.source = LaneSource(load_optics(lane_camera))
+        p = config.profiles["curve"]
+        self.limits = Limits(
+            min(0.23, p.speed),
+            min(1.1, p.yaw_rate),
+            config.motion.acceleration,
+            config.motion.angular_acceleration,
+        )
         self.sensors = Sensors(node, config, ocr, tap_code)
         self.robot = Robot(config)
         self.voice = None
+
+    def navigator(self):
+        return Navigator(self.source.optics, self.limits)
 
     def _read(self):
         sample = self.robot.snapshot()
@@ -135,7 +151,12 @@ class Hardware:
 
     def sample(self, machine):
         sample = self._read()
-        vision = self.sensors.camera.select(machine.step, machine.probe)
+        if machine.step.kind == "curve":
+            pair = self.sensors.camera.select(machine.step, onboard=True)
+            reading = self.source.sample(self.robot.body_motion, pair)
+            vision = Vision(onboard=reading)
+        else:
+            vision = self.sensors.camera.select(machine.step, machine.probe)
         confirmed, charging = local_inputs(
             self.sensors.inputs, machine.step, machine.entered, monotonic()
         )

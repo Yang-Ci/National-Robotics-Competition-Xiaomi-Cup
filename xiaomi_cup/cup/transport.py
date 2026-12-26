@@ -7,6 +7,7 @@ from time import monotonic
 
 from .model import Pose, Sample
 from .motion import wrap
+from .platform_sensors import BodyStream
 from .wire import localization_lcmt, robot_control_cmd_lcmt, robot_control_response_lcmt
 
 
@@ -67,6 +68,7 @@ class Robot:
         self.closed = Event()
         self.sample = Sample(Pose(0, 0, 0), -1.0, -1.0)
         self.last_stamp = None
+        self.body_stream = BodyStream()
         self.counter = 0
         self.last = None
         self.fault = ""
@@ -101,6 +103,7 @@ class Robot:
             if self.last_stamp is not None and msg.timestamp <= self.last_stamp:
                 return
             self.last_stamp = msg.timestamp
+            self.body_stream.add(monotonic(), msg.rpy[0], msg.rpy[1], msg.omegaBody, msg.vBody)
             if not all(map(isfinite, (*msg.rpy, *msg.xyz, *msg.vxyz))):
                 self.fault = "无效姿态"
                 return
@@ -121,6 +124,10 @@ class Robot:
                 status_time=monotonic(),
                 walking=msg.mode == 11 and not msg.switch_status,
             )
+
+    def body_motion(self, image_stamp):
+        with self.lock:
+            return self.body_stream.pair(image_stamp)
 
     def snapshot(self):
         with self.lock:

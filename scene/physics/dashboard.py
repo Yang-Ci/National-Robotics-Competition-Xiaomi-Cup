@@ -10,7 +10,8 @@ import mujoco as mj
 import numpy as np
 from simulator import DT, Problem
 
-from .runtime import DEFAULT, World, blind_distance, close_renderer, yaw_of
+from .paint import LAYOUTS
+from .runtime import DEFAULT, World, blind_distance, close_renderer, footprint, yaw_of
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,8 @@ class Start:
     single: bool = True
     seek: bool = True
     manual: bool = False
+    layout: str = "standard"
+    perturbation: str = "none"
 
     @classmethod
     def parse(cls, options):
@@ -27,10 +30,18 @@ class Start:
             raise ValueError("请先选择题目")
         p = Problem(**options["problem"])
         spec = cls(
-            p, options["start"], options["single"], options.get("seek", False), options["manual"]
+            p,
+            options["start"],
+            options["single"],
+            options.get("seek", False),
+            options["manual"],
+            options.get("layout", "standard"),
+            options.get("perturbation", "none"),
         )
         if (
-            type(p.a) is not int
+            spec.layout not in LAYOUTS
+            or spec.perturbation not in ("none", "first", "second")
+            or type(p.a) is not int
             or type(p.b) is not int
             or type(spec.start) is not int
             or not 0 <= spec.start < 14
@@ -113,9 +124,29 @@ class Dashboard:
             self.world.close()
         self.renderer = self.world = None
 
+    def inspect_exposure(self, world, kind):
+        # Observer-only ground truth for the pause-and-measure tool.
+        d, cam = world.d, world.cam
+        self.near = blind_distance(d, cam)
+        self.depression = float(np.degrees(np.arcsin(np.clip(d.cam_xmat[cam, 8], -1, 1))))
+        self.frustum = footprint(d, cam) if kind == "curve" else None
+
     def reset(self, spec):
         # Build completely before switching. A failed reset retains the old run.
-        w = World(spec.problem, spec.start, spec.single, spec.seek, spec.manual)
+        seed = {"none": None, "first": 2025, "second": 3116}[spec.perturbation]
+        sign = 0
+        if spec.seek and seed:
+            sign = (1 if spec.start == 2 else -1) * (1 if seed == 2025 else -1)
+        w = World(
+            spec.problem,
+            spec.start,
+            spec.single,
+            spec.seek,
+            spec.manual,
+            layout=spec.layout,
+            noise_seed=seed,
+            spawn_error=(0.045 * sign, -0.06 * sign),
+        )
         try:
             renderer = mj.Renderer(w.m, height=720, width=1152, max_geom=2500)
         except Exception:
@@ -123,6 +154,8 @@ class Dashboard:
             raise
         self.close()
         self.spec, self.world, self.renderer = spec, w, renderer
+        self.frustum = self.near = self.depression = None
+        w.eyes.inspect_exposure = self.inspect_exposure
         self.cargo_geoms = np.flatnonzero((w.m.geom_bodyid == w.bin_id) & (w.m.geom_contype == 0))
         self.png_tick = None
         self.version += 1
@@ -269,22 +302,16 @@ class Dashboard:
             self.png = encoded(".png", rgb, cv2.IMWRITE_PNG_COMPRESSION, 1)
             self.png_tick = key
         if lane:
-            curve = s.control.curve
-            lane["blind"] = bool(curve and curve.in_blind_zone)
-            lane["crossTrack"] = float(curve.cross_track) if curve else None
-            lane["remaining"] = float(curve.remaining) if curve else None
-        if s.phase == self.spec.start and self.spec.seek and not s.finished:
-            path = s.control.curve
-            state["progress"] = (
-                0.985
-                if not path and state["kind"] != "curve"
-                else (0.985 * path.index / (len(path.xy) - 1) if path else 0.0)
-            )
+            state["line_offset"] = lane["offset"]
+            # There is no known length or percentage until the exit is seen.
+            state["progress"] = 0.93 if lane["exit"] else None
+        elif s.phase == self.spec.start and self.spec.seek and not s.finished:
+            state["progress"] = 0.985 if state["kind"] != "curve" else 0.0
         # Sensor retains the exact RGB exposure, independent of observer orbit,
         # decoding delay and the one or two control steps since the last image.
         mapping = None
-        if self.view == "above" and not self.playing and lane and w.eyes.frustum is not None:
-            origin = w.eyes.frustum[0]
+        if self.view == "above" and not self.playing and lane and self.frustum is not None:
+            origin = self.frustum[0]
             top_view = ground_map(self.renderer, origin)
             front_view = ground_map(w.sensor, origin)
             if top_view and front_view:
@@ -310,13 +337,13 @@ class Dashboard:
             tilt=degrees(atan2(-r[2, 0], hypot(r[2, 1], r[2, 2]))),
             roll=degrees(atan2(r[2, 1], r[2, 2])),
             cameraHeight=float(d.cam_xpos[w.cam, 2]),
-            lensDown=w.eyes.depression
+            lensDown=self.depression
             if captured
             else degrees(np.arcsin(np.clip(d.cam_xmat[w.cam, 8], -1, 1))),
-            frustum=overlay_pixels(self.renderer, w.eyes.frustum) if lane is not None else None,
+            frustum=overlay_pixels(self.renderer, self.frustum) if lane is not None else None,
             lamp=w.eyes.range_pixel if captured else None,
             measuredGap=w.eyes.range_gap if captured else None,
-            blindDistance=w.eyes.near if captured else blind_distance(d, w.cam),
+            blindDistance=self.near if captured else blind_distance(d, w.cam),
             feet=w.robot.walk.contacts,
             distance=w.odometer,
             velocity=w.robot.speed,

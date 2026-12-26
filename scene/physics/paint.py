@@ -17,8 +17,73 @@ STRIPE = (6, 188, 252)
 WHITE = (243, 246, 248)
 
 
-@lru_cache(maxsize=1)
-def track():
+# Practice layouts are inputs to the printer and the external referee only.
+# The start and end interface to the rest of the hall stays unchanged.
+LAYOUTS = ("standard", "offset", "short")
+
+
+def centreline(layout="standard"):
+    if layout not in LAYOUTS:
+        raise ValueError("未知的练习赛道")
+    if layout == "offset":
+        points = [
+            (0.0, 0.0),
+            (0.38, 0.0),
+            (0.66, 0.10),
+            (0.89, 0.36),
+            (0.98, 0.68),
+            (0.88, 1.02),
+            (0.56, 1.25),
+            (0.14, 1.28),
+            (-0.27, 1.09),
+            (-0.61, 1.10),
+            (-0.88, 1.29),
+            (-1.01, 1.66),
+            (-0.96, 2.02),
+            (-0.71, 2.24),
+            (-0.40, 2.31),
+            (0.04, 2.21),
+            (0.44, 2.12),
+            (0.81, 2.21),
+            (1.14, 2.46),
+            (1.26, 2.81),
+            (1.16, 3.19),
+            (0.84, 3.43),
+            (0.46, 3.46),
+            (0.14, 3.55),
+            (-0.14, 3.76),
+            (-0.21, 4.01),
+            (-0.17, 4.27),
+            (-0.17, 4.50),
+        ]
+    elif layout == "short":
+        points = [
+            (0.0, 0.0),
+            (0.38, 0.0),
+            (0.82, 0.16),
+            (1.12, 0.52),
+            (1.20, 0.91),
+            (1.10, 1.34),
+            (0.78, 1.68),
+            (0.37, 1.90),
+            (0.09, 2.19),
+            (0.03, 2.55),
+            (0.21, 2.87),
+            (0.40, 3.16),
+            (0.36, 3.40),
+            (0.14, 3.55),
+            (-0.14, 3.76),
+            (-0.21, 4.01),
+            (-0.17, 4.27),
+            (-0.17, 4.50),
+        ]
+    else:
+        points = CONFIG.curve
+    return smooth(points)[0]
+
+
+@lru_cache(maxsize=3)
+def track(layout="standard"):
     img = np.empty((round(3.6 * P), round(19.6 * P), 3), np.uint8)
     img[:] = (204, 209, 210)
 
@@ -42,7 +107,7 @@ def track():
             cv2.LINE_AA,
         )
 
-    points, _ = smooth(CONFIG.curve)
+    points = centreline(layout)
     line = np.array([uv(6.5 - y, x) for x, y in points] + [uv(1.85, -0.17)], np.int32)
     for col, margin, thick in [(STRIPE, 0.15, 0.80), (ROAD, 0, 0.60)]:
 

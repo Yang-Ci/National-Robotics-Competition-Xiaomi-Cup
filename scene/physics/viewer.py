@@ -12,6 +12,7 @@ import mujoco.viewer
 from simulator import DT, Problem
 
 from .drive import yaw_of
+from .paint import LAYOUTS
 from .runtime import DEFAULT, World
 
 
@@ -39,7 +40,9 @@ def follow(camera, world, view):
 def run(args):
     queue = SimpleQueue()
     problem = Problem(args.a, args.b, args.arrow, args.lamp, args.rail)
-    with World(problem, args.stage - 1, args.single, args.curve, args.manual) as world:
+    with World(
+        problem, args.stage - 1, args.single, args.curve, args.manual, layout=args.layout
+    ) as world:
         print(
             "Space: pause    Right: 50 ms    V: camera    Enter: confirm or continue    Esc: exit",
             flush=True,
@@ -100,6 +103,7 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--layout", choices=LAYOUTS, default="standard")
     parser.add_argument("--stage", type=int, choices=range(1, 15), default=3)
     parser.add_argument("--curve", action="store_true", help="Skip the approach in stage 3 or 12")
     parser.add_argument("--single", action="store_true")

@@ -2,7 +2,7 @@
 
 from .config import Config
 from .light import LampStop
-from .model import Command, Sample, Vision
+from .model import Command, Pose, Sample, Vision
 from .motion import Drive, clamp, project, wrap
 from .route import RIGHT, mission
 from .safety import Watch
@@ -11,6 +11,7 @@ from .trajectory import Curve
 
 class Controller:
     def __init__(self, config: Config, now: float, *, scan_from_lane=False):
+        self.navigator_factory = None
         self.config = config
         self.drive = Drive(config)
         self.watch = Watch()
@@ -28,6 +29,7 @@ class Controller:
         return self.curve.probe if self.curve else None
 
     def _reset(self):
+        self.navigator = None
         self.curve = None
         self.origin = None
         self.stable_since = None
@@ -78,6 +80,8 @@ class Controller:
             return self.abort("控制周期异常")
         if now - self.start >= 900 or elapsed > step.timeout:
             return self.abort("超时 " + step.name)
+        if step.kind == "curve" and self.navigator_factory is not None:
+            return self._onboard(now, dt, s)
         problem = self.watch.check(now, s, self.drive.last)
         if problem:
             return self.abort(problem)
@@ -203,6 +207,30 @@ class Controller:
         if sign * remaining <= 0.018:
             return self._advance()
         return self.drive.move(step.profile, dt, yaw, remaining)
+
+    def _onboard(self, now, dt, s):
+        # Sensor mode never queries Curve, its probe, a global origin or pose.
+        if self.navigator is None:
+            self.navigator = self.navigator_factory()
+            self.watch = Watch()
+        reading = s.vision.onboard
+        if reading is None:
+            return self.abort("缺少巡线传感器数据")
+        t = reading.travel
+        local = Sample(
+            Pose(t.x, t.y, t.yaw), t.stamp, s.status_time, fault=s.fault, walking=s.walking
+        )
+        problem = self.watch.check(now, local, self.drive.last)
+        if problem:
+            return self.abort(problem)
+        pilot = self.navigator
+        self.drive.last = pilot.step(now, dt, reading)
+        if pilot.error:
+            return self.abort(pilot.error)
+        if pilot.done:
+            self.watch = Watch()
+            return self._advance()
+        return self.drive.last
 
     def _follow(self, dt: float, s: Sample, fresh: bool) -> Command:
         if self.curve is None:

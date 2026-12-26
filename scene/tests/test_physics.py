@@ -15,10 +15,14 @@ from physics.dashboard import Start, ground_map, overlay_pixels  # noqa: E402
 from physics.drive import Walk  # noqa: E402
 from physics.export import export  # noqa: E402
 from physics.field import DEFAULT, compile_field, surface  # noqa: E402
-from physics.runtime import World, blind_distance, footprint, plane_model  # noqa: E402
+from physics.runtime import Dynamics, World, blind_distance, footprint  # noqa: E402
+from simulator import CONFIG  # noqa: E402
 
+from cup.ground_vision import plane  # noqa: E402
+from cup.inertial import Travel  # noqa: E402
 from cup.lane import pixels  # noqa: E402
 from cup.model import Command  # noqa: E402
+from cup.rig import REFERENCE  # noqa: E402
 
 render = pytest.mark.skipif(
     sys.platform.startswith("linux")
@@ -94,7 +98,9 @@ def test_optical_ground_intersection_uses_actual_lens(course):
     near = blind_distance(d, c)
     assert 0.43 < near < 0.48
     assert position[2] == pytest.approx(0.24 + front.POSITION[2])
-    measured = plane_model(d, c)
+    reading = Travel(0, 0, 0, 0, 0, 0, 0.24, 4)
+    ground_matrix = np.diag([1 / 640, 1 / 480, 1]) @ plane(REFERENCE, reading)
+    measured = replace(CONFIG.camera, ground_matrix=tuple(ground_matrix.ravel()))
     assert np.allclose(
         measured.ground_matrix, front.camera(measured, 0.24, 0).ground_matrix, atol=1e-5
     )
@@ -117,19 +123,22 @@ def test_setup_rejects_invalid_scan_and_nonfinite_position():
 
 
 @render
-def test_missing_rgb_stops_even_on_a_known_map():
+def test_missing_rgb_stops_even_with_a_recent_fit():
     cv2.setNumThreads(1)
     with World() as w:
-        for _ in range(12):
+        for _ in range(30):
             w.advance()
-        assert w.eyes.last.offset is not None
+        assert w.session.control.navigator.path.trace is not None
+        assert w.robot.last.forward > 0.1
         assert len(w.eyes.lanes()["rows"]) > 0
         assert w.eyes.image.shape == (480, 640, 3)
-        assert w.eyes.samples == 6
+        assert w.eyes.samples == 15
         w.render_sensor = lambda: np.zeros((480, 640, 3), np.uint8)
+        w.advance()
+        assert w.robot.last.forward == 0
         for _ in range(36):
             w.advance()
-        assert w.session.control.error == "丢失黄线"
+        assert w.session.control.error == "前摄图像无效"
         assert w.robot.last.forward == 0
 
 
@@ -249,3 +258,63 @@ def test_standalone_light_slope_exit_remains_stable():
             assert not w.session.control.error
             assert abs(np.arctan2(w.d.xmat[1, 7], w.d.xmat[1, 8])) < np.deg2rad(5)
         assert w.d.qpos[0] < -3.4
+
+
+@render
+@pytest.mark.parametrize("stage", [2, 11])
+def test_curve_has_no_global_input(monkeypatch, stage):
+    from cup import controller
+    from cup.onboard import Navigator
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("onboard policy requested simulator truth or a planned lane")
+
+    cv2.setNumThreads(1)
+    monkeypatch.setattr(controller, "Curve", forbidden)
+    with World(start=stage, seek=True, full=False) as w:
+        monkeypatch.setattr(Dynamics, "pose", property(forbidden))
+        monkeypatch.setattr(Dynamics, "clearance", forbidden)
+        monkeypatch.setattr(w.robot.walk, "terrain", forbidden)
+        # Replay the exact same *sensor packets* into a new, isolated pilot.
+        pilot = Navigator(REFERENCE)
+        ctl = w.session.control
+        real_step = ctl._onboard
+        count = 0
+
+        def paired(now, dt, sample):
+            nonlocal count
+            from cup.model import Pose
+
+            bad_pose = Pose(float("nan"), 123.0, -456.0)
+            expected = pilot.step(now, dt, sample.vision.onboard)
+            cmd = real_step(now, dt, replace(sample, pose=bad_pose))
+            assert cmd == expected
+            count += 1
+            return cmd
+
+        monkeypatch.setattr(ctl, "_onboard", paired)
+        for _ in range(62):
+            w.advance()
+        assert not ctl.error
+        assert count == 62 and pilot.loc.updates > 10
+        assert w.robot.walk.feedback.local is not w.d
+        assert ctl.curve is None and ctl.probe is None
+        assert np.linalg.norm(w.robot.walk.feedback.local.qpos[:2]) < 1.0
+        assert w.robot.last.forward > 0.05
+        assert w.eyes.last.onboard.bgr.shape == (480, 640, 3)
+
+
+@render
+def test_invalid_depth_and_blocked_lane_stop():
+    cv2.setNumThreads(1)
+    with World(full=False) as w:
+        for _ in range(26):
+            w.advance()
+        assert w.robot.last.forward > 0.05
+        w.render_depth = lambda: np.full((480, 640), np.nan, dtype=np.float32)
+        w.advance()
+        assert w.robot.last.forward == 0 and w.session.control.navigator.reason == "前向深度无效"
+        w.render_depth = lambda: np.full((480, 640), 0.11, dtype=np.float32)
+        w.advance()
+        w.advance()
+        assert w.robot.last.forward == 0 and w.session.control.error == "前方净空不足"

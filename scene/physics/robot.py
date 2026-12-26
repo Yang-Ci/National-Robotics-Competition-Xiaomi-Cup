@@ -219,6 +219,18 @@ def add_robot(world, motors, visual=lambda *_: None, loaded=False):
     return root
 
 
+def proprioception(root):
+    """Only channels with a physical counterpart. IMU axes coincide with body axes."""
+    bank = tag(root, "sensor")
+    tag(bank, "gyro", site="imu", name="body_rate")
+    tag(bank, "accelerometer", site="imu", name="specific_force")
+    for sensor in ("jointpos", "jointvel"):
+        for key, *_ in LEGS:
+            for joint_name in ("abad", "hip", "knee"):
+                joint = key + "_" + joint_name + "_joint"
+                tag(bank, sensor, joint=joint, name=joint + "_" + sensor)
+
+
 def model_root():
     root = ET.Element("mujoco", model="Xiaomi Cup | CyberDog 2")
     tag(
@@ -258,4 +270,5 @@ def model_root():
     tag(root, "asset")
     tag(root, "worldbody")
     tag(root, "actuator")
+    proprioception(root)
     return root

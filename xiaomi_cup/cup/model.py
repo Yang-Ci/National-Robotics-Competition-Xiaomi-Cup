@@ -2,7 +2,10 @@
 
 from dataclasses import dataclass
 from math import isfinite
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from .onboard import Reading
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class Vision:
     light_range: Optional[float] = None
     tail_gap: Optional[float] = None
     junction: bool = False
+    onboard: Optional["Reading"] = None
 
 
 @dataclass(frozen=True)

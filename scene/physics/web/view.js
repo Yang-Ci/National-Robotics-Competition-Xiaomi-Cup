@@ -91,6 +91,83 @@ function connect() {
   };
 }
 
+let localVisible = true;
+$("local-toggle").onclick = () => {
+  localVisible = !localVisible;
+  if (state) drawLocal(state);
+};
+$("local-panel").onclick = () => $("local-panel").classList.toggle("large");
+function drawLocal(frame) {
+  const panel = $("local-panel"),
+    btn = $("local-toggle"),
+    lane = frame.lane;
+  btn.hidden = frame.kind !== "curve";
+  marked(btn, localVisible);
+  panel.hidden = !localVisible || !lane || showGround || frame.view === "plan";
+  if (panel.hidden) return;
+  text("loc-step", number(lane.distance, " m", 2));
+  const c = $("preview").getContext("2d");
+  const x = (y) => 232 - y * 252,
+    y = (a) => 295 - a * 252;
+  c.clearRect(0, 0, 464, 344);
+  c.lineWidth = 1.4;
+  c.strokeStyle = "#3a4855";
+  c.beginPath();
+  for (let i = -3; i <= 3; i++) {
+    c.moveTo(x(i * 0.25), 0);
+    c.lineTo(x(i * 0.25), 344);
+  }
+  for (let i = 0; i <= 4; i++) {
+    c.moveTo(0, y(i * 0.25));
+    c.lineTo(464, y(i * 0.25));
+  }
+  c.stroke();
+  c.fillStyle = "#8d9cab";
+  c.font = "20px system-ui";
+  c.fillText("1 m", 10, y(1) - 8);
+  c.fillText("0.5", 10, y(0.5) - 8);
+  const trace = (points, col, w, dash = []) => {
+    c.beginPath();
+    for (const [a, b] of points) c.lineTo(x(b), y(a));
+    c.setLineDash(dash);
+    c.lineJoin = c.lineCap = "round";
+    c.lineWidth = w;
+    c.strokeStyle = col;
+    c.stroke();
+    c.setLineDash([]);
+  };
+  for (const [a, b] of lane.measured) {
+    c.fillStyle = "#ffca4f";
+    c.beginPath();
+    c.arc(x(b), y(a), 3.7, 0, 2 * Math.PI);
+    c.fill();
+  }
+  trace(lane.local, "#f1f7ff", 4.8, [10, 9]);
+  trace([[0, 0], ...lane.prediction], "#53efd2", 8);
+  if (lane.gate) {
+    c.strokeStyle = "#ff9662";
+    c.lineWidth = 5;
+    c.beginPath();
+    c.arc(x(lane.gate[1]), y(lane.gate[0]), 11, 0, 2 * Math.PI);
+    c.stroke();
+  }
+  c.beginPath();
+  c.moveTo(232, 281);
+  c.lineTo(247, 313);
+  c.lineTo(232, 307);
+  c.lineTo(217, 313);
+  c.closePath();
+  c.lineWidth = 4;
+  c.strokeStyle = "#14242b";
+  c.stroke();
+  c.fillStyle = "#53efd2";
+  c.fill();
+  if (!lane.local.length) {
+    c.font = 'bold 24px "Microsoft YaHei", sans-serif';
+    c.fillStyle = "#d9e4eb";
+    c.fillText("正在校准姿态", 156, 161);
+  }
+}
 function markers(lane) {
   const c = $("marks").getContext("2d");
   c.clearRect(0, 0, 640, 480);
@@ -100,14 +177,23 @@ function markers(lane) {
   c.strokeStyle = "#061c2b";
   c.fillStyle = "#5affd7";
   for (const side of [1, 3, 2]) {
+    const points =
+      side === 2 ? lane.middle.map((p, i) => [i, null, p, null]) : lane.rows;
     c.beginPath();
-    let prev = -10;
-    for (const row of lane.rows) {
+    let prev = -10,
+      before = null;
+    for (const row of points) {
       const p = row[side];
       if (!p) continue;
-      if (prev + 1 === row[0]) c.lineTo(p[0] + 0.5, p[1] + 0.5);
+      if (
+        prev + 1 === row[0] &&
+        before &&
+        Math.hypot(before[0] - p[0], before[1] - p[1]) < 40
+      )
+        c.lineTo(p[0] + 0.5, p[1] + 0.5);
       else c.moveTo(p[0] + 0.5, p[1] + 0.5);
       prev = row[0];
+      before = p;
     }
     c.setLineDash(side === 2 ? [11, 9] : []);
     c.lineWidth = 6;
@@ -117,7 +203,7 @@ function markers(lane) {
     c.strokeStyle = side === 2 ? "white" : "#5affd7";
     c.stroke();
     if (side === 2) continue;
-    for (const row of lane.rows) {
+    for (const row of points) {
       const p = row[side];
       if (!p) continue;
       c.beginPath();
@@ -311,6 +397,7 @@ function overlay(f) {
   marked($("overlay"), visible);
   text("overlay", visible ? "识别标记" : "原始画面");
   markers(lane);
+  drawLocal(f);
   ground(f);
   const inspection = measure(f);
   if (visible && f.lamp) {
@@ -332,10 +419,12 @@ function overlay(f) {
     hint = "货箱状态",
     metric = f.loaded ? "已装货" : "空箱";
   if (curve) {
-    info = "按小米公开参数估算，可点「看盲区」对照镜头下沿。";
-    label = "有效采样";
+    info = lane
+      ? "前摄定位黄线，IMU 和腿部里程计补足近处盲区。"
+      : "启动后先校准姿态，再根据前摄画面重建局部轨迹。";
+    label = "采纳 / 候选点";
     value = lane ? lane.rows.length + " / " + lane.probes : "—";
-    hint = "横向修正";
+    hint = "局部中线偏移";
     metric =
       typeof f.line_offset === "number"
         ? Math.abs(f.line_offset) < 0.0005
@@ -343,15 +432,30 @@ function overlay(f) {
           : (f.line_offset > 0 ? "左 " : "右 ") +
             number(Math.abs(f.line_offset) * 100, " cm")
         : "—";
-    mode = lane?.blind
-      ? "出口盲区 · 里程计"
-      : !lane?.rows.length
-        ? "寻找黄线"
-        : lane.paired
-          ? "双侧黄线"
-          : "单侧黄线";
+    mode = lane?.reason
+      ? "保护停车"
+      : lane?.blind
+        ? lane.exit === "junction"
+          ? "已确认横向路口"
+          : "已确认充电区"
+        : !lane?.rows.length
+          ? "寻找黄线"
+          : lane.paired
+            ? "双侧黄线"
+            : "单侧黄线";
     if (lane?.blind)
-      info = "已确认出口。黄线进入近处盲区，短距离由里程计衔接。";
+      info =
+        "出口由画面确认，估计还需前进 " +
+        number(Math.max(0, lane.remaining) * 100, " cm") +
+        "。";
+    else if (lane?.local.length)
+      info =
+        "视觉与里程计融合 " +
+        lane.updates +
+        " 次 · MPC 预测 " +
+        lane.prediction.length +
+        " 步";
+    if (lane?.reason) info = lane.reason;
     if (!visible) info = "正在显示控制器收到的原始 RGB，未叠加采样点。";
   } else if (f.name === "限高杆") {
     mode = "低姿通行";
@@ -431,6 +535,19 @@ function draw(f) {
   document.body.classList.toggle("plan", f.view === "plan");
   for (const b of all("[data-view]")) marked(b, b.dataset.view === f.view);
   text("engine", "MuJoCo " + f.mj);
+  const variant =
+    f.options.layout === "short"
+      ? "短 S 弯"
+      : f.options.layout === "offset"
+        ? "偏移连续弯"
+        : "原赛道";
+  document.querySelector(".engine b").textContent =
+    variant +
+    (f.options.perturbation === "first"
+      ? " · 扰动 A"
+      : f.options.perturbation === "second"
+        ? " · 扰动 B"
+        : " · 本地仿真");
   text(
     "run-status",
     f.error
@@ -478,7 +595,7 @@ function draw(f) {
         ? 0
         : i < phase || f.boundary || (f.done && !f.error)
           ? 100
-          : 100 * f.progress) + "%",
+          : 100 * (f.progress ?? 0)) + "%",
     );
   });
   $("rate").value = String(f.rate);
@@ -627,12 +744,29 @@ function labels() {
   const canSeek = [2, 11].includes(+$("start").value);
   $("seek").disabled = !canSeek;
   $("seek").parentNode.hidden = !canSeek;
+  const variant = $("perturbation").value;
+  $("perturb-note").hidden = variant === "none";
+  const left = (variant === "first") === (+$("start").value === 2);
+  text(
+    "perturb-note",
+    "叠加图像模糊、压缩和传感器噪声。" +
+      (canSeek && $("seek").checked
+        ? "入口偏" +
+          (left ? "左" : "右") +
+          " 4.5 cm，偏航 " +
+          (left ? "−" : "+") +
+          "3.4°。"
+        : "两组使用不同的随机种子。"),
+  );
   for (const k of ["rail", "lamp"])
     text(k + "Value", number(+$(k).value, " m"));
 }
 $("edit").onclick = () => {
   restorePlay = state.playing;
   if (restorePlay) send("pause");
+  $("layout").value = state.options.layout;
+  $("perturbation").value = state.options.perturbation || "none";
+  $("perturbation").parentNode.hidden = !state.options.perturbation;
   for (const [k, v] of Object.entries(state.options.problem)) $(k).value = v;
   options($("start"), state.stages, state.options.start);
   for (const k of ["single", "manual", "seek"]) $(k).checked = state.options[k];
@@ -643,7 +777,8 @@ $("editor").onclose = () => {
   if (restorePlay) send("play");
 };
 $("cancel").onclick = () => $("editor").close();
-for (const k of ["a", "b", "arrow", "start"]) $(k).onchange = labels;
+for (const k of ["a", "b", "arrow", "start", "seek", "perturbation"])
+  $(k).onchange = labels;
 for (const k of ["rail", "lamp"]) $(k).oninput = labels;
 $("random").onclick = () => {
   for (const k of ["a", "b", "arrow"])
@@ -667,6 +802,8 @@ $("config").onsubmit = (e) => {
     start: +$("start").value,
     single: $("single").checked,
     manual: $("manual").checked,
+    layout: $("layout").value,
+    perturbation: $("perturbation").value,
     seek: !$("seek").disabled && $("seek").checked,
   };
   $("editor").close();

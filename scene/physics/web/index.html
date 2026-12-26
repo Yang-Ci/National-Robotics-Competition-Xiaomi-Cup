@@ -102,7 +102,34 @@
               >
                 看盲区
               </button>
+              <button
+                id="local-toggle"
+                class="chip"
+                aria-pressed="true"
+                title="显示或隐藏相机与里程计重建的局部轨迹"
+              >
+                局部轨迹
+              </button>
             </div>
+            <button
+              id="local-panel"
+              hidden
+              aria-label="放大或缩小传感器局部轨迹"
+              title="点按放大或缩小"
+            >
+              <span class="inset-title"
+                ><b>无图巡线</b><span id="loc-step">0.00 m</span></span
+              >
+              <canvas
+                id="preview"
+                width="464"
+                height="344"
+                aria-label="车身坐标系下的边线观测、B 样条与模型预测控制轨迹"
+              ></canvas>
+              <span class="inset-key"
+                ><span>黄线</span><span>拟合</span><span>预测</span></span
+              >
+            </button>
             <button
               data-zoom="arena"
               class="float expand icon"
@@ -288,12 +315,21 @@
               </select></label
             >
           </div>
-          <label
-            >路口箭头<select id="arrow">
-              <option value="left">左转 · 石板与限高杆优先</option>
-              <option value="right">右转 · 坡道与黄灯优先</option>
-            </select></label
-          >
+          <div class="choices">
+            <label
+              >路口箭头<select id="arrow">
+                <option value="left">左转 · 石板与限高杆优先</option>
+                <option value="right">右转 · 坡道与黄灯优先</option>
+              </select></label
+            >
+            <label
+              >巡线传感器<select id="perturbation">
+                <option value="none">标准采样</option>
+                <option value="first">扰动测试 A</option>
+                <option value="second">扰动测试 B</option>
+              </select></label
+            >
+          </div>
           <div class="choices">
             <label
               >黄灯位置 <b id="lampValue"></b
@@ -305,10 +341,20 @@
             /></label>
           </div>
           <p>位置从坡道或石板路靠 B 区的一端起算。返程自动选择另一条路线。</p>
-          <label>起跑阶段<select id="start"></select></label>
+          <div class="choices">
+            <label>起跑阶段<select id="start"></select></label>
+            <label
+              >练习赛道<select id="layout">
+                <option value="standard">原赛道</option>
+                <option value="offset">偏移连续弯</option>
+                <option value="short">短 S 弯</option>
+              </select></label
+            >
+          </div>
           <label class="check"
             ><input type="checkbox" id="seek" />直接从黄线入口起步</label
           >
+          <p id="perturb-note" hidden></p>
           <label class="check"
             ><input type="checkbox" id="single" />只练本段，完成后暂停</label
           >

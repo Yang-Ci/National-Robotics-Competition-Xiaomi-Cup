@@ -33,7 +33,13 @@ class MissionNode(Node):
         self.busy = self.waiting = self.confirmed = False
         group = ReentrantCallbackGroup()
         if param("hardware", False):
-            self.hardware = Hardware(self, self.config, param("ocr", False), param("touch_code", 3))
+            self.hardware = Hardware(
+                self,
+                self.config,
+                param("ocr", False),
+                param("touch_code", 3),
+                param("lane_camera", ""),
+            )
         else:
             self.scenario = (param("sim_a", 1), param("sim_b", 2), param("sim_arrow", "left"))
             self.create_service(Trigger, "/xiaomi/confirm", self.confirm, callback_group=group)
@@ -97,6 +103,8 @@ class MissionNode(Node):
             return "任务停止"
         machine = Controller(self.config, monotonic())
         machine.start = start
+        if self.hardware:
+            machine.navigator_factory = self.hardware.navigator
         plant = None if self.hardware else Plant(*self.scenario)
         last_report, last_step = start - 1.0, None
         while self.active(goal):

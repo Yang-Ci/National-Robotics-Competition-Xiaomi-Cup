@@ -11,9 +11,8 @@ import cv2
 import numpy as np
 from simulator import Problem
 
-from cup.trajectory import smooth
-
-from .runtime import CONFIG, DEFAULT, DT, World, blind_distance
+from .paint import LAYOUTS, centreline
+from .runtime import DEFAULT, DT, World, blind_distance
 
 
 def course_combinations():
@@ -34,18 +33,32 @@ def obstacle_trials():
                 )
 
 
-def exercise(problem=DEFAULT, start=0, single=False, seek=False):
+def exercise(
+    problem=DEFAULT,
+    start=0,
+    single=False,
+    seek=False,
+    layout="standard",
+    noise_seed=None,
+    spawn_error=(0.0, 0.0),
+):
     """Measurements at controller ticks. Reference geometry never enters control."""
     began = monotonic()
-    with World(problem, start, single, seek) as w:
+    with World(
+        problem, start, single, seek, layout=layout, noise_seed=noise_seed, spawn_error=spawn_error
+    ) as w:
         s, d, m = w.session, w.d, w.m
-        track, _ = smooth(CONFIG.curve)
+        track = centreline(layout)
         line = np.column_stack((6.5 - track[:, 1], track[:, 0]))
         tray = m.geom("tray_envelope").id
         near = []
         phases = []
         counts = []
         mx = {}
+        errors = {}
+        endpoints = {}
+        coverage = {}
+        visits_sensor = 0
         clearances = []
         gaps = []
         held = None
@@ -61,7 +74,14 @@ def exercise(problem=DEFAULT, start=0, single=False, seek=False):
                 no_support += int(not any(w.robot.walk.contacts))
             if step.kind == "curve":
                 key = step.name
-                dist = np.linalg.norm(line - d.qpos[:2], axis=1).min()
+                distances = np.linalg.norm(line - d.qpos[:2], axis=1)
+                i = int(distances.argmin())
+                dist = distances[i]
+                coverage.setdefault(key, set()).add(i)
+                errors.setdefault(key, []).append(float(dist))
+                reverse = step.heading < 0
+                endpoints[key] = float(distances[0 if reverse else -1])
+                visits_sensor += int(s.control.navigator is not None)
                 mx[key] = max(mx.get(key, 0.0), float(dist))
                 close = blind_distance(d, w.cam)
                 if close is not None:
@@ -97,7 +117,13 @@ def exercise(problem=DEFAULT, start=0, single=False, seek=False):
             checks["bar"] = bool(clearances and min(clearances) > 0)
         if 2 in phases or 11 in phases:
             checks["camera"] = bool(
-                mx and max(mx.values()) < 0.30 and sum(w.eyes.sightings[1:]) > 0
+                mx
+                and max(mx.values()) < 0.15
+                and sum(w.eyes.sightings[1:]) > 0
+                and visits_sensor > 0
+                and all(nav.done and nav.loc.updates > 0 for nav in w.eyes.pilots)
+                and max(endpoints.values()) < 0.09
+                and all(len(cells) / len(line) > 0.82 for cells in coverage.values())
             )
         if 13 in phases:
             checks["dock"] = (
@@ -115,6 +141,21 @@ def exercise(problem=DEFAULT, start=0, single=False, seek=False):
             checks["service"] = s.visits == 4 and not s.loaded
         return {
             "problem": asdict(problem),
+            "layout": layout,
+            "noise_seed": noise_seed,
+            "spawn_error_m_rad": list(spawn_error),
+            "course_length_m": round(float(np.linalg.norm(np.diff(line, axis=0), axis=1).sum()), 3),
+            "navigators": [
+                {
+                    "vision_updates": nav.loc.updates,
+                    "paired_recoveries": nav.path.reacquired,
+                    "exit": nav.exit.kind,
+                    "gate_votes": len(nav.exit.votes),
+                    "odometer_m": round(nav.loc.distance, 3),
+                    "completed": nav.done,
+                }
+                for nav in w.eyes.pilots
+            ],
             "start": start,
             "passed": all(checks.values()),
             "checks": checks,
@@ -127,6 +168,11 @@ def exercise(problem=DEFAULT, start=0, single=False, seek=False):
             "scans": w.eyes.labels,
             "services": s.visits - visits,
             "contacts": sorted(w.robot.contacts),
+            "end_miss_cm": {k: round(100 * v, 2) for k, v in endpoints.items()},
+            "coverage_pct": {k: round(100 * len(v) / len(line), 2) for k, v in coverage.items()},
+            "rms_lane_error_cm": {
+                k: round(100 * float(np.mean(np.square(v)) ** 0.5), 2) for k, v in errors.items()
+            },
             "max_lane_error_cm": {k: round(100 * v, 2) for k, v in mx.items()},
             "camera_near_cm": [round(100 * float(f(near)), 2) for f in [min, max]] if near else [],
             "lane_frames": dict(zip(("lost_or_exit", "single", "paired"), w.eyes.sightings)),
@@ -159,7 +205,16 @@ def main():
         help="Run 100 single-stage tests over every lamp and bar setting",
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--layout", choices=LAYOUTS, default="standard")
+    parser.add_argument("--noise", type=int, help="Seed for sensor perturbations on S bends")
+    parser.add_argument("--seek", action="store_true", help="Start directly at the lane")
+    parser.add_argument("--lateral", type=float, default=0.0, help="Practice entry error in m")
+    parser.add_argument("--yaw", type=float, default=0.0, help="Practice heading error in rad")
     args = parser.parse_args()
+    if (args.seek or args.lateral or args.yaw) and (
+        args.stage not in (3, 12) or not args.seek or args.all or args.obstacles
+    ):
+        parser.error("Entry errors require --seek with --stage 3 or --stage 12")
     if args.obstacles and (args.all or args.stage):
         parser.error("--obstacles runs its own set of problems and stages")
     cv2.setNumThreads(1)
@@ -171,7 +226,15 @@ def main():
         else ((problem, (args.stage or 1) - 1, bool(args.stage)) for problem in problems)
     )
     for problem, start, single in trials:
-        record = exercise(problem, start, single)
+        record = exercise(
+            problem,
+            start,
+            single,
+            seek=args.seek,
+            layout=args.layout,
+            noise_seed=args.noise,
+            spawn_error=(args.lateral, args.yaw),
+        )
         results.append(record)
         print(json.dumps(record, ensure_ascii=False, allow_nan=False), flush=True)
         if args.output:

@@ -64,14 +64,25 @@ try {
   await click("#step");
   await when(() => state.simSteps === 25);
   await click("#toggle");
-  await when(() => state.lane?.rows.length > 0 && state.elapsed > 0.6);
+  await when(() => state.lane?.rows.length > 0 && state.elapsed > 1.1);
   await click("#toggle");
   await when(() => !state.playing);
   const paused = await inspect();
+  assert(paused.lane.local.length > 0);
+  assert.equal(paused.lane.prediction.length, 12);
+  assert.equal(paused.options.layout, "standard");
+  assert(await p.locator("#local-panel").isVisible());
+  await click("#local-toggle");
+  assert(!(await p.locator("#local-panel").isVisible()));
+  await click("#local-toggle");
+  assert(await p.locator("#local-panel").isVisible());
   await click("#sight");
   await when(() => state.view === "above");
   assert.equal((await inspect()).frustum.length, 6);
-  assert((await inspect()).blindDistance > 0.36);
+  assert(
+    (await inspect()).blindDistance > 0.18 &&
+      (await inspect()).blindDistance < 0.33,
+  );
   const bounds = await p.locator("#scene").boundingBox();
   const [origin, , edge] = (await inspect()).frustum;
   const scale = Math.max(bounds.width / 1152, bounds.height / 720);
@@ -113,6 +124,8 @@ try {
   await when(() => state.elapsed === 0 && !state.playing);
   assert(await image(), "No observer framebuffer after reset");
   await click("#edit");
+  await p.selectOption("#layout", "short");
+  await p.selectOption("#perturbation", "second");
   await p.selectOption("#a", "2");
   await p.selectOption("#b", "1");
   await p.selectOption("#arrow", "right");
@@ -125,6 +138,8 @@ try {
   await when(() => state.waiting || state.error);
   const before = await inspect();
   assert.equal(before.error, "");
+  assert.equal(before.options.layout, "short");
+  assert.equal(before.options.perturbation, "second");
   assert.equal(before.recognized.A, "A2");
   assert(!before.loaded);
   await click("#toggle");
@@ -141,6 +156,13 @@ try {
   );
   await click("#toggle");
   await when(() => !state.playing);
+  await p.setViewportSize({ width: 390, height: 844 });
+  const expanded = await p.locator('[data-zoom="arena"]').boundingBox();
+  const inset = await p.locator("#local-panel").boundingBox();
+  assert(inset.y >= expanded.y + expanded.height);
+  await click('[data-zoom="arena"]');
+  assert(await p.locator("#arena.max").count());
+  await p.keyboard.press("Escape");
   await click('[data-view="plan"]');
   await when(() => state.view === "plan");
   assert(await image());

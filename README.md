@@ -16,13 +16,19 @@ python -m physics.server --open --play
 
 默认从去程 S 弯开始。右侧显示机身前置相机送入 OpenCV 的 640 × 480 图像，点 **看盲区** 后暂停，再点俯视图里的黄线，就能检查它是否落在镜头画面内。**出题** 可选 A、B 库位、箭头和两处障碍的位置。切换 **全程** 或任选 14 段之一，支持逐步检查和手动装卸。
 
-12 个关节由电机力矩驱动，机身位姿由 MuJoCo 解算。巡线使用已知路形、模拟里程计和相机黄线修正。相机和步态参数用了公开资料和估计值。实机请单独标定。原生窗口可运行 `python -m physics.viewer --stage 3 --curve --single`，导出独立 MJCF 可运行 `python -m physics.export dist/mujoco`。详见 [MuJoCo 使用与验证](scene/MUJOCO.md)。
+![铁蛋 2 在 MuJoCo 中巡线，右侧为前摄识别结果，左侧小窗为局部拟合和预测轨迹](docs/mujoco-guidance.png)
+
+**无图巡线** 使用去程和返程共用的传感器控制器。姿态由 IMU 与关节反馈估计，RGB 画面提供黄线观测，深度图用于停车保护。估计器从空白局部坐标开始，不接收预设 S 弯、机身全局位姿或预期转向。机身俯下后可看到更近的地面。左侧小窗的黄点、白色虚线和青线分别表示当前观测、拟合中线和控制预测。
+
+用 **出题 → 练习赛道** 切换原赛道、偏移连续弯或短 S 弯。选 **扰动测试 A / B** 可加入相机与惯性噪声，直接从黄线入口起步还会叠加方向相反的横移和偏航。按 **返程巡线** 可以从另一头独立起步。赛道图和位姿仍用于渲染、分段初始化、独立评分及其他赛段的任务流程。
+
+12 个实体关节只通过电机力矩驱动。原生窗口可运行 `python -m physics.viewer --stage 3 --curve --single`，导出独立 MJCF 可运行 `python -m physics.export dist/mujoco`。详见 [MuJoCo 使用与验证](scene/MUJOCO.md) 和 [试验记录](docs/validation.md)。
 
 ## 在离线网页出题
 
 用 Chrome 或 Edge 打开构建好的 `scene/dist/arena.html`，等待“控制器就绪”。点击 **出题** 选择 A 区取货位、去程箭头、B 区卸货位和两个可移动障碍的位置。选择起跑阶段后点击 **开始运行**。勾选 **只练本段** 会在段尾停下，勾选 **手动确认** 则需要在四次装卸及返桩插线时确认。
 
-页面在浏览器内运行同一套 Python 控制器和 OpenCV 识别逻辑。**感知** 面板展示算法输入和识别结果。三维模型使用小米公开的 CyberDog 2 网格，腿部动作由运动学求解。场内传感器和底盘反馈均为模拟数据。使用细节、模型来源和仿真边界见[三维仿真说明](scene/NOTES.md)。
+离线 HTML 保留原来的二维运动学与已知中心线基线，适合检查流程和出题。要验证传感器巡线，请使用上面的 MuJoCo 版本。**感知** 面板展示算法输入和识别结果。三维模型使用小米公开的 CyberDog 2 网格，腿部动作由运动学求解。场内传感器和底盘反馈均为模拟数据。使用细节、模型来源和仿真边界见[三维仿真说明](scene/NOTES.md)。
 
 从源码构建时，先安装下文的 Python 依赖和 Node.js 22 或更高版本，再从仓库根目录运行以下命令。
 
@@ -64,7 +70,10 @@ flowchart TD
   P[离线仿真] --> S
   G[MuJoCo 机身相机和关节状态] --> S
   S --> C
-  C --> D[速度与步态控制]
+  C -->|MuJoCo 或实机的 S 弯| N[局部观测与状态估计]
+  N --> K[三次 B 样条与约束 MPC]
+  K --> M
+  C -->|其他阶段| D[速度与步态控制]
   D --> M[Command]
   M --> P
   M --> G
@@ -79,7 +88,10 @@ flowchart TD
 | 赛题规则、路线选择、库位顺序 | [route.py](xiaomi_cup/cup/route.py) |
 | 状态推进、反馈确认、倒车入桩 | [controller.py](xiaomi_cup/cup/controller.py)、[interaction.py](xiaomi_cup/cup/interaction.py) |
 | 图像时序、二维码、箭头、深度、停车 | [camera.py](xiaomi_cup/cup/camera.py)、[vision.py](xiaomi_cup/cup/vision.py)、[depth.py](xiaomi_cup/cup/depth.py)、[light.py](xiaomi_cup/cup/light.py) |
-| 黄线估计、曲线跟踪 | [lane.py](xiaomi_cup/cup/lane.py)、[trajectory.py](xiaomi_cup/cup/trajectory.py) |
+| 传感器巡线与出口确认 | [onboard.py](xiaomi_cup/cup/onboard.py)、[ground_vision.py](xiaomi_cup/cup/ground_vision.py)、[opening.py](xiaomi_cup/cup/opening.py) |
+| 关节里程计、IMU 与视觉融合 | [inertial.py](xiaomi_cup/cup/inertial.py)、[local_filter.py](xiaomi_cup/cup/local_filter.py)、[platform_sensors.py](xiaomi_cup/cup/platform_sensors.py) |
+| 局部样条与预测控制 | [ribbon.py](xiaomi_cup/cup/ribbon.py)、[preview_control.py](xiaomi_cup/cup/preview_control.py) |
+| 离线运动学基线 | [lane.py](xiaomi_cup/cup/lane.py)、[trajectory.py](xiaomi_cup/cup/trajectory.py) |
 | 步态、加速度限制、故障监测 | [motion.py](xiaomi_cup/cup/motion.py)、[safety.py](xiaomi_cup/cup/safety.py) |
 | ROS 传感器、本机语音、LCM 编解码 | [hardware.py](xiaomi_cup/cup/hardware.py)、[transport.py](xiaomi_cup/cup/transport.py) |
 | 路线和标定数据、载入校验 | [course.yaml](xiaomi_cup/cup/course.yaml)、[config.py](xiaomi_cup/cup/config.py) |
@@ -89,7 +101,7 @@ flowchart TD
 ## 路线与控制
 
 1. 离桩后识别 A 区，连续三帧一致才确认取货位。趴下且收到完成反馈后允许装货。
-2. 沿 S 弯到路口。曲线采用 Catmull–Rom 插值和等弧长采样，只在当前进度附近搜索。用标定投影在赛道法线方向采样黄线，利用中位数绝对偏差抑制误检。纯追踪算法根据目标曲率调速。可见一边时降低速度，两边都应可见却持续缺线时停车。出口盲区允许在 RGB 持续更新时短暂沿用最近一次有效修正。使用前置相机地面投影时，还需提前识别车道末段或路口，并限制衔接距离、时间和横向误差。
+2. 通过 S 弯时，根据相机标定和机身姿态把黄线投影到水平地面。用 EKF 校正短时里程计，按边缘法线估计车道中心，RANSAC 剔除离群点，再用三次 B 样条和 12 步 MPC 连续控制。允许短时单边可见。开口角点必须与横向黄线或紫色充电区一起出现才确认出口。连续失去必要观测会停车。
 3. 绿箭头指示去程，另一侧为返程。左行下道经过石板和限高杆，右行上道经过坡道和黄灯。返程按相反顺序处理对应障碍。
 4. 黄灯通过颜色、圆度、视直径和已对齐深度判断。将读数换算为赛道纵向位置，取三帧中值。前脚距离目标约 50 cm，确认机身静止后依次播报 5 至 1。至少停满 5 秒，并等待语音进程结束。
 5. 在 B 区先卸货，再直接穿过通道到另一库位取货。若已对齐返程入口，直接驶入。返回 A 区另一库位卸货。

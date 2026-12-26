@@ -86,8 +86,8 @@ def decor(world, x, y, z, w, d, h, col, **attrs):
     return decorative(world, "box", rgba(col), pos=(x, y, z), size=(w / 2, d / 2, h / 2), **attrs)
 
 
-def course(world, asset, files, p):
-    texture(asset, files, "circuit", paint.track())
+def course(world, asset, files, p, layout):
+    texture(asset, files, "circuit", paint.track(layout))
     block(world, "course", 0, 0, -0.035, 19.6, 3.6, 0.07, material="circuit")
     block(world, "floor", 0, 0, -0.09, 31, 18, 0.176, "c9ced2")
     for i in range(8):
@@ -220,11 +220,11 @@ def hall(world, asset, files):
             decor(world, side * 12.84, j * 1.6 + 0.78, 3.24, 0.06, 1.46, 2.04, "e1eef9")
 
 
-def build(p=DEFAULT, loaded=True, full=True):
+def build(p=DEFAULT, loaded=True, full=True, layout="standard"):
     root = model_root()
     world, asset = root.find("worldbody"), root.find("asset")
     files = {}
-    course(world, asset, files, p)
+    course(world, asset, files, p, layout)
     hall(world, asset, files)
     add_robot(
         world,
@@ -278,6 +278,6 @@ def build(p=DEFAULT, loaded=True, full=True):
     return ET.tostring(root, encoding="unicode"), files
 
 
-def compile_field(p=DEFAULT, loaded=True, full=True):
-    xml, assets = build(p, loaded, full)
+def compile_field(p=DEFAULT, loaded=True, full=True, layout="standard"):
+    xml, assets = build(p, loaded, full, layout)
     return mj.MjModel.from_xml_string(xml, assets=assets)

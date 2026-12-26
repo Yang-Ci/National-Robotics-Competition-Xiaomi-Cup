@@ -12,11 +12,14 @@ from simulator import CONFIG, DT, FRONT_FOOT, ORIGIN, Session
 
 from cup.model import Command, Pose, Sample, Vision
 from cup.motion import wrap
+from cup.onboard import Navigator, Reading
+from cup.rig import Optics
 from cup.vision import observe
 
 from .drive import Walk, yaw_of
 from .field import DEFAULT, compile_field, surface
 from .paint import board, png
+from .perturb import Noise
 from .robot import cargo_inertia
 
 
@@ -31,16 +34,13 @@ def world_pose(p):
     return ORIGIN - p.y, p.x - CONFIG.track["exit"], p.yaw + pi / 2
 
 
-def plane_model(d, camera_id):
-    """Project points on z=0 with the *measured* six-DOF pose at exposure."""
-    pos = d.cam_xpos[camera_id]
-    to_cam = d.cam_xmat[camera_id].reshape(3, 3).T.copy()
-    to_cam[1:] *= -1
-    yaw = yaw_of(d)
-    c, s = cos(yaw), sin(yaw)
-    ground = np.array([[c, -s, d.qpos[0] - pos[0]], [s, c, d.qpos[1] - pos[1]], [0, 0, -pos[2]]])
-    matrix = front.K @ to_cam @ ground
-    return replace(CONFIG.camera, ground_matrix=tuple(matrix.ravel()))
+def practice_checkpoint(phase):
+    """Reset fixture after an earlier chapter, before physics begins."""
+    if phase == 2:
+        return Pose(CONFIG.track["exit"] - 0.17, ORIGIN - 2.0, pi / 2)
+    if phase == 11:
+        return Pose(CONFIG.track["exit"], ORIGIN - 6.5, pi)
+    raise ValueError("未知巡线阶段")
 
 
 def footprint(d, camera_id):
@@ -134,6 +134,17 @@ class Dynamics:
 
     def sample(self, now, control, confirm=True):
         self.gaze = None
+        self.walk.sensor_mode(control.step.kind == "curve")
+        if self.walk.feedback:
+            leg = self.walk.feedback.legs
+            return Sample(
+                Pose(leg.x, leg.y, leg.yaw),
+                now,
+                now,
+                self.posture,
+                speed=hypot(leg.vx, leg.vy),
+                clearance=None,
+            )
         if control.step.kind == "scan":
             self.gaze = GAZE[control.step.name]
         elif control.step.kind == "light" and not control.light.complete:
@@ -165,11 +176,16 @@ class Dynamics:
         self.walk.advance(cmd, dt)
         self.last = cmd
         d = self.d
-        normal = d.xmat[1, 8]
+        if self.walk.feedback:
+            leg = self.walk.feedback.legs
+            normal = cos(leg.roll) * cos(leg.pitch)
+            self.speed = hypot(leg.vx, leg.vy)
+        else:
+            normal = d.xmat[1, 8]
+            self.speed = hypot(*d.qvel[:2])
         self.max_tilt = max(self.max_tilt, float(np.arccos(np.clip(normal, -1, 1))))
         if normal < 0.67:
             self.fault = "机身失稳"
-        self.speed = hypot(*d.qvel[:2])
         self.posture = (
             "lie"
             if cmd.posture == "lie" and self.walk.height < 0.132
@@ -195,20 +211,16 @@ class Dynamics:
 class Camera:
     def __init__(self, world, previous):
         self.world = world
-        self.prior = previous
         self.labels = previous.labels
         self.image_id = -100
         self.last = None
         self.key = None
         self.image = None
-        self.trace = None
         self.depth = None
         self.range_pixel = None
         self.range_gap = None
-        self.frustum = None
-        self.depression = None
-        self.near = None
-        self.sightings = [0, 0, 0]
+        self.inspect_exposure = None
+        self.pilots = []
         self.samples = 0
 
     def project_lamp(self, u, v, r, depth):
@@ -231,32 +243,30 @@ class Camera:
     def capture(self, session, sample):
         step = session.control.step
         if step.kind not in ("curve", "scan", "light"):
-            self.trace = None
             self.key = None
             return sample.vision
+        if step.kind == "curve":
+            travel = self.world.robot.walk.feedback.legs.reading(session.now)
         if self.key is step and session.ticks - self.image_id < 2:
+            if step.kind == "curve":
+                return Vision(self.last.stamp, onboard=Reading(travel))
             return self.last
         self.key = step
         env = self.world
         self.image = env.render_sensor()
-        self.near = blind_distance(env.d, env.cam)
-        self.depression = float(np.degrees(np.arcsin(np.clip(env.d.cam_xmat[env.cam, 8], -1, 1))))
-        self.frustum = footprint(env.d, env.cam) if step.kind == "curve" else None
+        if self.inspect_exposure:
+            self.inspect_exposure(env, step.kind)
         self.image_id = session.ticks
-        self.trace = None
         self.depth = None
         self.range_pixel = None
         self.range_gap = None
         if step.kind == "curve":
-            model = plane_model(env.d, env.cam)
-            matches = []
-            probe = session.control.probe
-            self.last = observe(
-                "curve", self.image, session.now, model, probe=probe, lane_matches=matches
-            )
+            self.depth = env.render_depth()
+            if env.noise:
+                self.image = env.noise.color(self.image)
+                self.depth = env.noise.depth(self.depth)
+            self.last = Vision(session.now, onboard=Reading(travel, self.image, self.depth))
             self.samples += 1
-            self.sightings[0 if self.last.offset is None else 2 if self.last.paired else 1] += 1
-            self.trace = (matches, sample.pose, probe, self.last, model)
         elif step.kind == "scan":
             self.last = observe(step.name, self.image, session.now, CONFIG.camera)
             if self.last.label:
@@ -278,12 +288,22 @@ class Camera:
         # The native dashboard transmits the exact RGB separately from JSON.
         return None
 
+    def navigator(self):
+        pilot = Navigator(Optics(**front.description()))
+        self.pilots.append(pilot)
+        return pilot
+
+    @property
+    def sightings(self):
+        return [sum(p.sightings[i] for p in self.pilots) for i in range(3)]
+
     def lanes(self):
-        if self.trace is None:
+        pilot = self.world.session.control.navigator
+        if pilot is None or pilot.image is None:
             return None
-        self.prior.lane = self.trace
-        self.prior.image = self.image
-        return self.prior.lane_preview()
+        from .telemetry import lane_view
+
+        return lane_view(pilot)
 
 
 def close_renderer(renderer):
@@ -296,17 +316,49 @@ def close_renderer(renderer):
 
 
 class World:
-    def __init__(self, p=DEFAULT, start=2, single=True, seek=True, manual=False, full=True):
-        stages = Session(p, signs(p), start=start, single=single, manual=manual, seek_curve=seek)
+    def __init__(
+        self,
+        p=DEFAULT,
+        start=2,
+        single=True,
+        seek=True,
+        manual=False,
+        full=True,
+        layout="standard",
+        noise_seed=None,
+        spawn_error=(0.0, 0.0),
+    ):
+        stages = Session(
+            p,
+            signs(p),
+            start=start,
+            single=single,
+            manual=manual,
+            seek_curve=seek,
+            warm_lane=practice_checkpoint,
+        )
         self.session = stages
-        self.m = compile_field(p, stages.loaded, full)
+        self.m = compile_field(p, stages.loaded, full, layout)
         self.d = mj.MjData(self.m)
         self.cam = self.m.camera("front_rgb").id
         self.sensor = mj.Renderer(self.m, front.HEIGHT, front.WIDTH)
-        self.robot = Dynamics(self.m, self.d, stages.robot.pose, stages.down > 0.5)
+        position = stages.robot.pose
+        lateral, angle = spawn_error
+        if lateral or angle:
+            if not seek or abs(lateral) > 0.12 or abs(angle) > 0.25:
+                raise ValueError("初始偏差仅适用于黄线入口")
+            position = Pose(
+                position.x - sin(position.yaw) * lateral,
+                position.y + cos(position.yaw) * lateral,
+                position.yaw + angle,
+            )
+        self.robot = Dynamics(self.m, self.d, position, stages.down > 0.5)
+        self.noise = Noise(noise_seed) if noise_seed is not None else None
+        self.robot.walk.noise = self.noise
         self.eyes = Camera(self, stages.sensors)
         stages.robot = self.robot
         stages.sensors = self.eyes
+        stages.control.navigator_factory = self.eyes.navigator
         self.stepcount = 0
         self.odometer = 0.0
         self.bin_id = self.m.body("cargo").id
@@ -353,6 +405,9 @@ class World:
         loaded = s.loaded
         x, y = self.d.qpos[:2]
         s.tick(confirm)
+        # Contact telemetry belongs to the referee, never to the estimator.
+        if self.robot.walk.feedback and self.robot.fault:
+            s.control.abort(self.robot.fault)
         self.odometer += hypot(self.d.qpos[0] - x, self.d.qpos[1] - y)
         if s.loaded != loaded:
             self.load(s.loaded)
