@@ -93,7 +93,7 @@ const phases = data.phases.map(({ first }, i) => {
     notes: notes[i],
   };
 });
-const main = $("follow"),
+const outside = $("follow"),
   front = $("front"),
   range = $("time"),
   deck = $("deck"),
@@ -120,9 +120,111 @@ let lastTick = -1,
   noticeTimer,
   repeat = false;
 let seekTarget = null,
-  frontOK = true,
   animation = 0,
   preloadIndex = -1;
+// A camera-only link must work even if the much larger tracking shot never loads.
+let main = outside;
+const quality = $("quality");
+const overlayRequests = new Set();
+let reduced = preferLightweight(),
+  stallTimer;
+function preferLightweight() {
+  if (
+    navigator.connection?.saveData ||
+    /(^|-)2g|3g/.test(navigator.connection?.effectiveType || "")
+  )
+    return true;
+  // Transfer time excludes DNS, TLS and server processing. Cached responses cost no bandwidth.
+  const entry = performance.getEntriesByName($("recording").src).at(-1);
+  return Boolean(
+    entry?.transferSize &&
+      entry.responseEnd - entry.responseStart > entry.encodedBodySize / 325,
+  );
+}
+function light() {
+  return quality.value === "lite" || (quality.value === "auto" && reduced);
+}
+function source(i, camera = false, lite = light()) {
+  return (
+    "media/" +
+    phases[i].number +
+    (camera ? "-front" : "") +
+    (lite ? "-lite" : "") +
+    ".mp4"
+  );
+}
+function updateQuality() {
+  txt(
+    "qualityLabel",
+    quality.value === "auto" ? "自动" : light() ? "流畅" : "高清",
+  );
+  $("qualityLabel").parentNode.title = "画质 · " + (light() ? "流畅" : "高清");
+}
+function loadOverlay(i) {
+  if (!data.overlays?.includes(i + 1) || overlayRequests.has(i)) return;
+  overlayRequests.add(i);
+  const script = document.createElement("script");
+  script.src = "lines-" + phases[i].number + ".js";
+  script.onload = () => {
+    if (i !== chapter) return;
+    lastExposure = -1;
+    update(seekTarget ?? main.currentTime, true);
+  };
+  script.onerror = () => {
+    overlayRequests.delete(i);
+    if (i === chapter) notify("巡线标记加载失败，可继续观看录像");
+  };
+  document.head.append(script);
+}
+function setMedia(video, file, poster) {
+  if (!file) {
+    if (video.hasAttribute("src")) {
+      video.removeAttribute("src");
+      video.removeAttribute("poster");
+      video.load();
+    }
+    return;
+  }
+  video.poster = poster;
+  if (video.getAttribute("src") !== file || video.error) video.src = file;
+  video.defaultPlaybackRate = video.playbackRate = rate;
+}
+function loadView(seconds, play) {
+  mode = deck.dataset.view;
+  main = mode === "camera" ? front : outside;
+  const base = "media/" + phases[chapter].number;
+  seekTarget = clamp(seconds, 0, phases[chapter].seconds - 1 / data.fps);
+  updateQuality();
+  $("download").href = $("fallback").href = source(
+    chapter,
+    mode === "camera",
+    false,
+  );
+  setMedia(outside, mode !== "camera" && source(chapter), base + ".webp");
+  setMedia(
+    front,
+    mode !== "outside" && source(chapter, true),
+    base + "-front.webp",
+  );
+  if (mode !== "outside") loadOverlay(chapter);
+  lastExposure = -1;
+  seek(seekTarget);
+  controls();
+  if (play) run();
+}
+function reloadView() {
+  const t = seekTarget ?? main.currentTime,
+    resume = playing;
+  epoch++;
+  pause();
+  $("failure").hidden = true;
+  loadView(t, resume);
+}
+quality.onchange = () => {
+  if (quality.value === "auto") reduced = preferLightweight();
+  reloadView();
+};
+
 const txt = (id, value) => {
   const node = $(id);
   if (node.textContent !== value) node.textContent = value;
@@ -144,6 +246,7 @@ function href(index, time = 0, view = "both") {
   url.hash = "";
   url.searchParams.set("stage", pad(index + 1));
   if (time > 0) url.searchParams.set("t", time.toFixed(2));
+  if (!$("continuous").checked) url.searchParams.set("single", "1");
   if (view !== "both") url.searchParams.set("view", view);
   return url.href;
 }
@@ -155,9 +258,9 @@ const items = phases.map((phase, i) => {
   a.innerHTML =
     '<span class="num">' +
     phase.number +
-    '</span><img alt="" width="96" height="54" src="media/' +
+    '</span><img alt="" width="96" height="54" fetchpriority="low" loading="lazy" src="media/' +
     phase.number +
-    '-small.jpg"><b>' +
+    '-small.webp"><b>' +
     phase.title +
     "</b><time>" +
     clock(Math.round(phase.seconds)) +
@@ -267,26 +370,38 @@ function followExposure(_, metadata) {
   if (mode !== "outside") draw(data.track[p.first + index][1]);
   front.requestVideoFrameCallback(followExposure);
 }
-function setView(next) {
-  if (!["both", "outside", "camera"].includes(next)) next = "both";
-  if (!frontOK && next !== "outside") {
-    notify("前摄未加载，仍可观看外部跟拍");
-    next = "outside";
-  }
-  mode = next;
-  deck.dataset.view = mode;
+function showView(next) {
+  deck.dataset.view = next;
   document
     .querySelectorAll(".views button")
     .forEach((el) =>
-      el.setAttribute("aria-pressed", String(el.dataset.view === mode)),
+      el.setAttribute("aria-pressed", String(el.dataset.view === next)),
     );
-  lastExposure = -1;
-  update(seekTarget ?? main.currentTime, true);
-  syncFront(true);
+}
+function setView(next) {
+  if (!["both", "outside", "camera"].includes(next) || next === mode) return;
+  showView(next);
+  reloadView();
+  try {
+    history.replaceState(
+      null,
+      "",
+      href(chapter, seekTarget ?? main.currentTime, mode),
+    );
+  } catch {}
 }
 function busy(on) {
   buffering = on;
   clearTimeout(busyTimer);
+  clearTimeout(stallTimer);
+  if (on && quality.value === "auto" && !reduced) {
+    stallTimer = setTimeout(() => {
+      if (!playing || !buffering || quality.value !== "auto") return;
+      reduced = true;
+      notify("网络较慢，已切换为流畅画质");
+      reloadView();
+    }, 3000);
+  }
   $("waiting").hidden = true;
   if (on)
     busyTimer = setTimeout(() => {
@@ -307,11 +422,7 @@ function controls() {
     $(id).setAttribute("aria-label", label);
 }
 function syncFront(force = false) {
-  if (mode === "outside" || !frontOK) {
-    front.pause();
-    return;
-  }
-  if (front.readyState < 1) return;
+  if (mode !== "both" || front.readyState < 1) return;
   const t = seekTarget ?? main.currentTime;
   const delta = t - front.currentTime;
   if ((force || Math.abs(delta) > 0.12) && !front.seeking)
@@ -338,7 +449,7 @@ function seek(seconds) {
   const t = clamp(seconds, 0, phases[chapter].seconds - 0.001);
   repeat = false;
   update(t, true);
-  if (main.readyState > 0) {
+  if (main.readyState > 0 && main.currentSrc === main.src) {
     seekTarget = null;
     main.currentTime = t;
     syncFront(true);
@@ -352,6 +463,7 @@ function run() {
   }
   if (main.ended || repeat) seek(0);
   playing = true;
+  if (main.readyState < 3) busy(true);
   controls();
   main.playbackRate = rate;
   main.play().catch((e) => {
@@ -367,14 +479,9 @@ function run() {
 }
 function pause() {
   playing = false;
-  main.pause();
+  outside.pause();
   front.pause();
-  if (
-    frontOK &&
-    main.readyState >= 1 &&
-    front.readyState >= 1 &&
-    mode !== "outside"
-  ) {
+  if (mode === "both" && main.readyState >= 1 && front.readyState >= 1) {
     syncFront(true);
   }
   busy(false);
@@ -388,19 +495,19 @@ function toggle() {
 function preload(i) {
   if (
     i >= phases.length ||
-    i === preloadIndex ||
+    preloadIndex === source(i, mode === "camera") + mode ||
     navigator.connection?.saveData
   )
     return;
-  preloadIndex = i;
+  preloadIndex = source(i, mode === "camera") + mode;
   for (const link of document.querySelectorAll("link[data-next]"))
     link.remove();
-  for (const tail of mode === "outside" ? [""] : ["", "-front"]) {
+  for (const camera of mode === "both" ? [false, true] : [mode === "camera"]) {
     const link = document.createElement("link");
     link.rel = "prefetch";
     link.as = "video";
     link.dataset.next = "";
-    link.href = "media/" + phases[i].number + tail + ".mp4";
+    link.href = source(i, camera);
     document.head.append(link);
   }
 }
@@ -417,10 +524,8 @@ function openChapter(index, startPlaying = false, seconds = 0, scroll = false) {
   chapter = index;
   lastTick = -1;
   lastExposure = -1;
-  frontOK = true;
   repeat = false;
-  const p = phases[chapter],
-    file = "media/" + p.number;
+  const p = phases[chapter];
   $("failure").hidden = true;
   txt("badge", p.number);
   txt("clipTitle", p.title);
@@ -429,7 +534,6 @@ function openChapter(index, startPlaying = false, seconds = 0, scroll = false) {
   $("moment").querySelector("span").textContent = p.notes[1];
   $("prev").disabled = chapter === 0;
   $("next").disabled = chapter === phases.length - 1;
-  $("download").href = $("fallback").href = file + ".mp4";
   txt("duration", clock(p.seconds, true));
   range.max = p.seconds;
   document.title = p.number + " " + p.title + " · 铁蛋 2 自主配送";
@@ -438,29 +542,29 @@ function openChapter(index, startPlaying = false, seconds = 0, scroll = false) {
     history.replaceState(null, "", href(chapter, seconds, mode));
   } catch {}
   highlight(scroll);
-  main.poster = file + ".jpg";
-  front.poster = file + "-front.jpg";
-  main.src = file + ".mp4";
-  front.src = file + "-front.mp4";
-  main.defaultPlaybackRate = front.defaultPlaybackRate = rate;
-  main.playbackRate = front.playbackRate = rate;
-  seekTarget = clamp(seconds, 0, p.seconds - 0.05);
-  update(seekTarget || 0, true);
-  controls();
-  if (startPlaying) run();
+  loadView(seconds, startPlaying);
 }
-main.addEventListener("loadedmetadata", () => {
-  if (seekTarget != null) seek(seekTarget);
+// The selected full-size video supplies the clock. In dual view only, the inset
+// follows that clock and its own decoded frames drive the annotation layer.
+function onMain(event, fn) {
+  for (const video of [outside, front])
+    video.addEventListener(event, () => {
+      if (video === main && video.hasAttribute("src")) fn();
+    });
+}
+onMain("loadedmetadata", () => {
+  if (seekTarget > 0) seek(seekTarget);
+  else seekTarget = null;
   main.playbackRate = rate;
   syncFront(true);
 });
-main.addEventListener("waiting", () => {
+onMain("waiting", () => {
   if (playing) {
     busy(true);
-    front.pause();
+    if (mode === "both") front.pause();
   }
 });
-main.addEventListener("playing", () => {
+onMain("playing", () => {
   if (!playing) {
     main.pause();
     return;
@@ -470,19 +574,19 @@ main.addEventListener("playing", () => {
   syncFront(true);
   animate();
 });
-main.addEventListener("canplay", () => {
+onMain("canplay", () => {
   if (!main.seeking) {
     busy(false);
     controls();
   }
 });
-main.addEventListener("seeked", () => {
+onMain("seeked", () => {
   busy(false);
   controls();
   syncFront(true);
   if (!dragging) update(main.currentTime, true);
 });
-main.addEventListener("ended", () => {
+onMain("ended", () => {
   if (!main.ended) return;
   pause();
   repeat = true;
@@ -491,13 +595,12 @@ main.addEventListener("ended", () => {
   if ($("continuous").checked && chapter < phases.length - 1)
     openChapter(chapter + 1, true);
 });
-main.addEventListener("error", () => {
+onMain("error", () => {
   if (main.error) failure();
 });
 front.addEventListener("loadedmetadata", () => syncFront(true));
 front.addEventListener("error", () => {
-  if (!front.error) return;
-  frontOK = false;
+  if (mode !== "both" || !front.error || !front.hasAttribute("src")) return;
   setView("outside");
   notify("前摄视频暂时不可用，已切换至跟拍");
 });
@@ -526,8 +629,8 @@ document
   .forEach((el) => (el.onclick = () => setView(el.dataset.view)));
 $("rate").onchange = () => {
   rate = Number($("rate").value);
-  main.defaultPlaybackRate = front.defaultPlaybackRate = rate;
-  main.playbackRate = front.playbackRate = rate;
+  outside.defaultPlaybackRate = front.defaultPlaybackRate = rate;
+  outside.playbackRate = front.playbackRate = rate;
   txt("rateLabel", rate + "×");
 };
 range.onpointerdown = (e) => {
@@ -613,7 +716,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 $("share").onclick = async () => {
-  const to = href(chapter, main.currentTime, mode);
+  const to = href(chapter, seekTarget ?? main.currentTime, mode);
   try {
     await navigator.clipboard.writeText(to);
     notify("已复制本段链接，含当前时间和视角");
@@ -628,12 +731,12 @@ function fromURL() {
     ? params.get("view")
     : "both";
   $("continuous").checked = params.get("single") !== "1";
+  showView(mode);
   openChapter(
     Number.isInteger(i) && i >= 0 && i < phases.length ? i : 0,
     params.get("play") === "1",
     Number.isFinite(t) ? Math.max(0, t) : 0,
   );
-  setView(mode);
 }
 txt("total", clock(data.frames / data.fps, true));
 $("miles").innerHTML =

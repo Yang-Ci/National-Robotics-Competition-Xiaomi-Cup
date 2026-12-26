@@ -1360,6 +1360,33 @@ footer svg {
     padding: 0 5px;
   }
 }
+@media (max-width: 490px) {
+  .quality svg {
+    display: none;
+  }
+  .speed.quality {
+    font-size: 11px;
+  }
+  .deck[data-view="camera"] .screen {
+    aspect-ratio: 4/3;
+  }
+  .deck[data-view="camera"] .front {
+    max-width: 100%;
+  }
+}
+@media (max-width: 388px) {
+  .clock .divider,
+  #duration {
+    display: none;
+  }
+}
+.deck:is(:fullscreen, .expanded)[data-view="camera"] .screen {
+  width: min(100%, calc((100dvh - 72px) * 4 / 3));
+  aspect-ratio: 4/3;
+}
+.deck:is(:fullscreen, .expanded)[data-view="camera"] .front {
+  max-width: 100%;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

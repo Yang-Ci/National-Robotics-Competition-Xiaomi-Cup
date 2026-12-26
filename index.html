@@ -18,9 +18,9 @@
     />
     <title>铁蛋 2 自主配送 · 小米杯 2025</title>
     <link rel="icon" href="dog.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="style.css" />
-    <script src="take.js" defer></script>
-    <script src="player.js" defer></script>
+    <link rel="stylesheet" href="style.css?v=4acea638e3" />
+    <script id="recording" src="take.js?v=2d88d00431" defer></script>
+    <script src="player.js?v=fdc7a2dcc0" defer></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -262,6 +262,15 @@
                   ><span id="duration">00:16</span>
                 </div>
                 <div class="spacer"></div>
+                <label class="speed quality" title="画质">
+                  <span id="qualityLabel">自动</span>
+                  <svg><use href="#i-down" /></svg>
+                  <select id="quality" aria-label="画质">
+                    <option value="auto" selected>自动选择</option>
+                    <option value="hd">高清</option>
+                    <option value="lite">流畅</option>
+                  </select>
+                </label>
                 <label class="speed"
                   ><span id="rateLabel">1×</span
                   ><svg><use href="#i-down" /></svg>
