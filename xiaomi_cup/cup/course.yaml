@@ -1,0 +1,82 @@
+# Initial estimates only. Coordinates and distances in m, angles in rad.
+commissioned: false
+# Measure the highest point WITH cargo while walking under the bar.
+loaded_height: null
+stand: [12, 0]
+lie: [7, 1]
+# Subtract this from aligned optical depth to get front-foot clearance.
+front_offset: 0.12
+track:
+  exit: 0.925
+  charger_to_bays: 1.075
+  a_bay_depth: 0.925
+  b_bay_depth: 1.0
+  aisle_to_curve: 1.23
+  curve_to_junction: 0.50
+  junction: 1.00
+  approach: 0.50
+  terrain: 4.00
+  random_zone: 4.50
+  b_approach: 0.50
+# Approximate centre line from page 4 of the rules. Local +x forward, +y left.
+# The first/last tangents are +x/+y. Each point is [x, y].
+curve:
+  - [0.00, 0.00]
+  - [0.38, 0.00]
+  - [0.74, 0.13]
+  - [1.00, 0.39]
+  - [1.10, 0.74]
+  - [1.02, 1.09]
+  - [0.76, 1.34]
+  - [0.35, 1.43]
+  - [0.03, 1.38]
+  - [-0.38, 1.15]
+  - [-0.78, 1.13]
+  - [-1.12, 1.23]
+  - [-1.37, 1.50]
+  - [-1.45, 1.82]
+  - [-1.35, 2.17]
+  - [-1.07, 2.39]
+  - [-0.73, 2.46]
+  - [-0.40, 2.38]
+  - [0.03, 2.13]
+  - [0.38, 2.09]
+  - [0.75, 2.19]
+  - [1.02, 2.44]
+  - [1.14, 2.77]
+  - [1.04, 3.12]
+  - [0.77, 3.36]
+  - [0.42, 3.46]
+  - [0.14, 3.55]
+  - [-0.14, 3.76]
+  - [-0.21, 4.01]
+  - [-0.17, 4.27]
+  - [-0.17, 4.50]
+# Projection on rectified RGB. u/w = cx - fx*y/(x-camera_x)
+# v/h = horizon + scale/(x-camera_x). Fit to a ground calibration board.
+camera:
+  fx: 0.53
+  cx: 0.50
+  horizon: 0.28
+  scale: 0.20
+  camera_x: 0.10
+  yellow_low: [17, 90, 85]
+  yellow_high: [37, 255, 255]
+  green_low: [35, 80, 65]
+  green_high: [90, 255, 255]
+motion:
+  acceleration: 0.48
+  angular_acceleration: 2.6
+  heading_gain: 2.0
+  lateral_gain: 1.6
+  lookahead: 0.33
+  stop_gap: 0.50
+  terrain_margin: 0.20
+profiles:
+  flat:   {gait: 9,  speed: 0.38, yaw_rate: 0.92, height: 0.25, lift: 0.045, pitch: 0.0}
+  bay:    {gait: 9,  speed: 0.17, yaw_rate: 0.65, height: 0.24, lift: 0.035, pitch: 0.0}
+  curve:  {gait: 9,  speed: 0.23, yaw_rate: 1.10, height: 0.24, lift: 0.045, pitch: -0.12}
+  stones: {gait: 22, speed: 0.15, yaw_rate: 0.38, height: 0.26, lift: 0.080, pitch: 0.0}
+  crawl:  {gait: 6,  speed: 0.14, yaw_rate: 0.38, height: 0.20, lift: 0.035, pitch: 0.0}
+  ramp:   {gait: 22, speed: 0.19, yaw_rate: 0.42, height: 0.25, lift: 0.065, pitch: 0.0}
+  light:  {gait: 9,  speed: 0.18, yaw_rate: 0.45, height: 0.24, lift: 0.04, pitch: 0.0}

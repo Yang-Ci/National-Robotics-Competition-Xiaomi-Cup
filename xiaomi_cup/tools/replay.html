@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小米杯 2025 · 配送路线回放</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff3f5;color:#132e39;font:15px/1.5 "Microsoft YaHei","PingFang SC",sans-serif}
+main{max-width:1260px;margin:auto;padding:32px 4%}
+header,.row,.tools,.chooser,.legend,.stats{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+h1{font-size:29px;margin:5px 0;letter-spacing:.03em}
+small{color:#526873;font-weight:600;letter-spacing:.05em}
+input,select,button{font:inherit;cursor:pointer}
+input{accent-color:#027d7c;flex:1;min-width:135px}
+button,select{border-radius:7px;color:#163843;border:1px solid #cbd8df;background:white;padding:8px 12px}
+button:hover,select:hover{border-color:#008985}
+button:disabled{opacity:.4;cursor:default}
+button.primary{color:#fff;background:#17665f;border-color:#17665f;min-width:80px}
+label{display:grid;gap:4px}
+.panel{border-radius:15px;background:white;border:1px solid #dbe5e8;overflow:hidden;margin-top:24px}
+.stats{padding:24px;justify-content:space-between;border-bottom:1px solid #e9edef}
+.stats b{display:block;font-size:21px;margin-top:5px;font-variant-numeric:tabular-nums}
+.stats div:first-child{min-width:230px}
+.map{overflow-x:auto}
+svg{display:block;min-width:760px;font-family:inherit;font-size:15px}
+path{fill:none;stroke-linejoin:round;stroke-linecap:round}
+text{text-anchor:middle;fill:#46636d;font-weight:bold}
+#base{stroke:#e6edf0;stroke-width:38}
+#out{stroke:#02847b;stroke-width:5}
+#back{stroke:#bf5515;stroke-width:4;stroke-dasharray:6 8}
+.timeline{background:#f8fafb;padding:22px 24px;border-top:1px solid #e7eef0}
+.tools span{font:15px monospace;font-variant-numeric:tabular-nums}
+.tools{flex-wrap:nowrap}
+.legend{font-size:13px;margin:0 22px 16px;color:#566e76}
+i{display:inline-block;width:22px;border-top:4px solid #02847b;margin-right:5px;vertical-align:middle}
+i.back{border-top:4px dashed #bf5515}
+#stage{min-width:185px;max-width:100%}
+#stops{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+#stops button{text-align:left;padding:14px}
+#stops strong{background:#163843;color:white;border-radius:50%;display:inline-block;text-align:center;line-height:26px;width:26px;margin-right:12px}
+footer{font-size:13px;color:#49646e;margin-top:20px}
+@media(max-width:680px){main{padding:18px 12px}.tools{flex-wrap:wrap;gap:10px}.chooser{gap:8px}
+#stops{grid-template-columns:repeat(2,1fr)}.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:15px}.stats b{font-size:17px}.stats div:first-child{min-width:135px}.timeline{padding:14px}.legend{gap:8px}}
+</style>
+<main>
+<header>
+<div><small>小米杯 2025　/　离线仿真</small><h1>配送路线回放</h1></div>
+<div class="chooser">
+<label><small>A 区取货</small><select id="a"><option value="1">A-1</option><option value="2">A-2</option></select></label>
+<label><small>B 区卸货</small><select id="b"><option value="2">B-2</option><option value="1">B-1</option></select></label>
+<label><small>去程箭头</small><select id="arrow"><option value="left">左侧路线</option><option value="right">右侧路线</option></select></label>
+</div>
+</header>
+<div class="panel">
+<div class="stats">
+<div><small>当前阶段</small><b id="name"></b></div>
+<div><small>运动配置</small><b id="gait"></b></div>
+<div><small>前向指令</small><b id="speed"></b></div>
+<div><small>仿真时间</small><b id="time"></b></div>
+</div>
+<div class="map" id="map">
+<svg viewBox="0 0 1130 315" width="100%" role="img" aria-label="起点在右侧，B 区在左侧的任务轨迹图">
+<defs><pattern id="grid" width="55" height="55" patternUnits="userSpaceOnUse"><path d="M0 55 V0 H55" stroke="#f3f6f7" stroke-width="2"/></pattern></defs>
+<rect width="1130" height="315" fill="url(#grid)"/>
+<path id="base"/><path id="out"/><path id="back"/>
+<g fill="#eef4f5" stroke="#90aab0" stroke-width="1.4">
+<rect x="63" y="87" width="56" height="56" rx="7"/><rect x="63" y="195" width="56" height="56" rx="7"/>
+<rect x="982" y="90" width="56" height="56" rx="7"/><rect x="982" y="193" width="56" height="56" rx="7"/>
+<rect x="928" y="196" width="44" height="45" rx="5" fill="#dce7fb"/>
+</g>
+<g><text x="90" y="73">B-2</text><text x="90" y="279">B-1</text>
+<text x="1010" y="75">A-1</text><text x="1010" y="279">A-2</text><text x="946" y="279">充电站</text>
+<text x="535" y="77">坡道</text><text x="299" y="77">黄灯</text><text x="535" y="273">石板</text><text x="299" y="273">限高杆</text>
+<text x="813" y="42">S 弯</text><text x="625" y="172">路口</text></g>
+<g id="dots"></g>
+<g id="robot"><circle r="17" stroke="white" stroke-width="3" fill="#0758bc"/><polygon points="11,0 -7,-8 -4,0 -7,8" fill="white"/></g>
+</svg>
+</div>
+<div class="legend"><span><i></i>去程</span><span><i class="back"></i>返程</span><span>蓝色箭头为机头朝向，数字为装卸顺序</span></div>
+<div class="timeline">
+<div class="tools"><button id="play" class="primary">播放</button><select id="rate" aria-label="速度"><option>1</option><option>5</option><option selected>15</option><option>30</option></select>倍
+<input id="progress" aria-label="任务时间" type="range" min="0" value="0" step="1">
+<button id="prev">上一步</button><button id="next">下一步</button><select id="stage" aria-label="任务步骤"></select></div>
+</div>
+</div>
+<div id="stops"></div>
+<footer>离线数据来自同一套任务控制器。仿真假设装卸即时确认、定位理想、步态指令完全执行。轨迹显示机身中心，不包含足端位置、打滑与真实装卸时间。页面不会连接机器人。</footer>
+</main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id);
+const modes={flat:"平地",bay:"库位 / 接近",curve:"S 弯",ramp:"坡道",stones:"石板",light:"黄灯",crawl:"低姿态"};
+let frames,steps,index=0,playing=false,clock=0,stamp=0,handle;
+const xy=f=>[950-55*f[2],218-55*f[1]];
+const time=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+const path=arr=>arr.map((f,i)=>(i?"L":"M")+xy(f).map(x=>x.toFixed(1)).join(" ")).join(" ");
+function show(i){
+ index=Math.min(frames.length-1,Math.max(0,i));
+ const f=frames[index],step=steps[f[4]];
+ $("robot").setAttribute("transform","translate("+xy(f).join(" ")+") rotate("+(-90-180*f[3]/Math.PI)+")");
+ const viewport=$("map");
+ if(viewport.scrollWidth>viewport.clientWidth){
+  const cursor=xy(f)[0]*viewport.scrollWidth/1130;
+  const screenX=cursor-viewport.scrollLeft;
+  if(screenX<58||screenX>viewport.clientWidth-58)viewport.scrollLeft=cursor-viewport.clientWidth/2;
+ }
+ $("name").textContent=f[7]?"播报 "+f[7]:step[2];
+ $("gait").textContent=["stand","lie","wait","charge","say","scan"].includes(step[1])?"静止 / 姿态":modes[f[5]];
+ $("speed").textContent=f[6].toFixed(2)+" m/s";
+ $("time").textContent=time(f[0])+" / "+time(frames[frames.length-1][0]);
+ $("progress").value=index;
+ $("stage").value=step[0];
+ $("prev").disabled=f[4]===0;
+ $("next").disabled=f[4]===steps.length-1;
+}
+function pause(){playing=false;cancelAnimationFrame(handle);$("play").textContent="播放"}
+function seek(i){pause();show(Number(i))}
+function load(){
+ pause();
+ ({frames,steps}=data[$("a").value+$("b").value+$("arrow").value]);
+ $("progress").max=frames.length-1;
+ $("stage").replaceChildren(...steps.map(([i,k,n],j)=>new Option((j+1)+" · "+n,i)));
+ const waits=steps.filter(s=>s[1]==="wait"),mid=waits[2][0];
+ $("base").setAttribute("d",path(frames));
+ $("out").setAttribute("d",path(frames.slice(0,mid+1)));
+ $("back").setAttribute("d",path(frames.slice(mid)));
+ $("dots").replaceChildren();$("stops").replaceChildren();
+ waits.forEach(([i,k,n],j)=>{
+  const [x,y]=xy(frames[i]);
+  $("dots").insertAdjacentHTML("beforeend",'<circle cx="'+x+'" cy="'+y+'" r="13" fill="#163843"/><text x="'+x+'" y="'+(y+5)+'" style="fill:white">'+(j+1)+'</text>');
+  const btn=document.createElement("button");btn.innerHTML="<strong>"+(j+1)+"</strong>"+n.replace("等待确认 ","");
+  btn.onclick=()=>seek(i);$("stops").append(btn);
+ });
+ show(0);
+}
+function advance(now){
+ if(!playing)return;
+ clock+=(now-stamp)*Number($("rate").value)/1000;stamp=now;
+ while(index+1<frames.length&&frames[index+1][0]<=clock)index++;
+ show(index);
+ if(index==frames.length-1)pause();else handle=requestAnimationFrame(advance);
+}
+$("play").onclick=()=>{
+ if(playing){pause();return}
+ if(index===frames.length-1)show(0);
+ playing=true;$("play").textContent="暂停";clock=frames[index][0];stamp=performance.now();handle=requestAnimationFrame(advance);
+};
+$("stage").onchange=e=>seek(e.target.value);$("progress").oninput=e=>seek(e.target.value);
+$("prev").onclick=()=>seek(steps[frames[index][4]-1][0]);
+$("next").onclick=()=>seek(steps[frames[index][4]+1][0]);
+["a","b","arrow"].forEach(id=>$(id).onchange=load);
+window.addEventListener("resize",()=>show(index));
+load();
+</script>
+</html>

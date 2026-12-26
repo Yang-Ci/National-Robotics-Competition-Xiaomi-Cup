@@ -1,0 +1,42 @@
+name: Xiaomi Cup checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: python -m pytest -q --ignore=xiaomi_cup/test/test_ros_action.py
+      - working-directory: xiaomi_cup
+        run: |
+          python protocol/generate.py
+          git diff --exit-code -- cup/wire
+          python -m cup.sim
+          python -m cup.benchmark
+  ros:
+    runs-on: ubuntu-22.04
+    container: ros:humble-ros-base-jammy
+    env:
+      ROS_LOCALHOST_ONLY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          apt-get update
+          apt-get install -y python3-colcon-common-extensions python3-pytest python3-opencv python3-yaml ros-humble-cv-bridge
+          source /opt/ros/humble/setup.bash
+          colcon build --packages-up-to xiaomi_cup
+          source install/setup.bash
+          ros2 interface show xiaomi_interfaces/action/RunMission
+          ros2 run xiaomi_cup simulate
+          python3 -c "import rclpy, xiaomi_interfaces.action"
+          python3 -m pytest -q xiaomi_cup/test/test_ros_action.py

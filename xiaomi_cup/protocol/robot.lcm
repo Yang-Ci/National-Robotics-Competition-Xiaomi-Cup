@@ -1,0 +1,36 @@
+// Field layout from MiRoboticsLab/cyberdog_locomotion common/lcm_type/lcm
+struct robot_control_cmd_lcmt {
+    int8_t   mode;
+    int8_t   gait_id;
+    int8_t   contact;
+    int8_t   life_count;
+    float    vel_des[ 3 ];
+    float    rpy_des[ 3 ];
+    float    pos_des[ 3 ];
+    float    acc_des[ 6 ];
+    float    ctrl_point[ 3 ];
+    float    foot_pose[ 6 ];
+    float    step_height[ 2 ];
+    int32_t  value;
+    int32_t  duration;
+}
+
+struct robot_control_response_lcmt {
+    int8_t  mode;
+    int8_t  gait_id;
+    int8_t  contact;
+    int8_t  order_process_bar;
+    int8_t  switch_status;
+    int8_t  ori_error;
+    int16_t  footpos_error;
+    int32_t  motor_error[12];
+}
+
+struct localization_lcmt {
+  float xyz[3];
+  float vxyz[3];
+  float rpy[3];
+  float omegaBody[3];
+  float vBody[3];
+  int64_t timestamp;
+}

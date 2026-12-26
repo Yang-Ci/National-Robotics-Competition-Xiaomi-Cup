@@ -1,0 +1,5 @@
+*.py text eol=lf
+*.lcm text eol=lf
+*.md text eol=lf
+*.action text eol=lf
+*.pdf binary

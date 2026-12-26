@@ -1,0 +1,8 @@
+# Accepting the goal starts one complete mission.
+---
+bool completed
+string detail
+---
+string stage
+float32 elapsed
+bool awaiting_confirmation

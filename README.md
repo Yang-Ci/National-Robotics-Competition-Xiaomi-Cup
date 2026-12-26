@@ -1,114 +1,101 @@
-# 2025年智能系统创新设计赛_小米杯项目
+# 小米杯 · 四足机器人自主配送
 
-## 项目介绍
+基于仓库内 [2025 年赛题](2025年智能系统创新设计赛_小米杯__赛题-.pdf)，面向 ROS 2 Humble 与小米 LCM 运控接口。一次任务包含两次货物配送、四次库位交互、往返 S 弯、双路线障碍和返桩。默认只运行仿真。
 
-本项目是2025届小米杯智能系统创新设计赛的参赛代码，实现了一个基于ROS 2和LCM的机器人控制系统，具备自主导航、环境感知、任务执行等功能。
+> 实机部署前请阅读 [标定与上机检查](docs/hardware.md)。当前路线由赛题俯视图估算，步态、镜头和前脚偏移为初值。没有本机实测数据时，实机入口会拒绝启动。
 
-## 功能特点
+## 在电脑上复现
 
-- **多传感器融合**：集成了深度相机、彩色相机等传感器，实现环境感知
-- **自主导航**：实现了黄线循迹、二维码识别、绿箭头识别等导航功能
-- **运动控制**：基于MR813运动控制板，实现了机器人的精确运动控制
-- **任务执行**：根据环境信息和预设路径，执行复杂的任务序列
+Python 3.9 或 3.10。推荐单独的虚拟环境。完整测试额外需要 Poppler 提供的 `pdftoppm`。仿真只需要 NumPy、PyYAML，图像闭环额外需要 OpenCV。
 
-## 目录结构
-
-```
-├── main.py              # 主控制模块，实现机器人的控制逻辑和任务执行
-├── camera_qr_scanner.py # 二维码扫描模块，用于识别环境中的二维码
-├── yellow_line_follower.py # 黄线循迹模块，用于沿黄线导航
-├── camera_greenarrow_scanner.py # 绿箭头识别模块，用于识别箭头方向
-├── RealCam.py           # 深度相机数据处理模块，用于障碍物检测
-├── robot_localization_lcm_listener.py # 机器人定位模块，获取机器人位置和姿态
-├── lcm_status.py        # LCM状态管理模块
-├── python_node.py       # Python节点辅助模块
-├── wrapper.py           # 包装器模块
-├── depth_to_pointcloud2.py # 深度图像转点云模块
-├── ocr.py               # OCR识别模块
-└── __init__.py          # 包初始化文件
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q -rs
+ruff check .
+ruff format --check .
+cd xiaomi_cup
+python -m cup.sim --trace
+python -m cup.benchmark
+python -m tools.replay --output routes.html
 ```
 
-## 技术栈
+- `cup.sim` 穷举两种 A 库位、两种 B 库位和两种箭头方向。它积分控制器输出，自动确认装卸，模拟器不发送硬件消息。
+- `cup.benchmark` 根据相机模型生成两侧黄线，逐帧运行图像处理、路径跟踪和运动积分，打印去返程最大误差、均方根误差和可见边界统计。
+- `tools.replay` 将全部 8 组控制器轨迹写入独立的 HTML 文件。在浏览器里打开即可切换任务、拖动时间轴或跳转库位。
+- `test_rules.py` 从赛题原图读取四张二维码和两支箭头，另跑两条从图像到 LCM 数据包的整场任务。缺失 Poppler、LCM 或 ROS 2 时，对应集成测试会标明跳过原因。
+- [验证记录](docs/validation.md) 说明了测试输入、指标和限制。
 
-- **Python 3**：主要开发语言
-- **ROS 2**：机器人操作系统
-- **OpenCV**：计算机视觉库
-- **NumPy**：数值计算库
-- **LCM**：轻量级通信库
-- **pyzbar**：二维码识别库
-- **scikit-learn**：机器学习库
-- **toml**：配置文件解析库
+## 任务和模块
 
-## 硬件依赖
+```mermaid
+flowchart TD
+  A[ROS 2 RunMission] --> C[Controller 每次处理一个传感器快照]
+  B[路线生成器] --> C
+  R[相机和本机交互] --> S[Sample]
+  L[LCM 定位与运控反馈] --> S
+  P[离线仿真] --> S
+  S --> C
+  C --> D[速度与步态控制]
+  D --> M[Command]
+  M --> P
+  M --> T[LCM 编码与看门狗]
+  M --> V[语音]
+```
 
-- **深度相机**：用于获取环境深度信息
-- **彩色相机**：用于二维码扫描、黄线循迹和绿箭头识别
-- **MR813运动控制板**：用于控制机器人运动
+| 责任 | 入口 |
+| --- | --- |
+| 目标互斥、任务进度、取消和停止 | [Action 定义](xiaomi_interfaces/action/RunMission.action)、[node.py](xiaomi_cup/cup/node.py) |
+| 赛题规则、路线选择、库位顺序 | [route.py](xiaomi_cup/cup/route.py) |
+| 状态推进、反馈确认、倒车入桩 | [controller.py](xiaomi_cup/cup/controller.py)、[interaction.py](xiaomi_cup/cup/interaction.py) |
+| 图像时序、二维码、箭头、深度、停车 | [camera.py](xiaomi_cup/cup/camera.py)、[vision.py](xiaomi_cup/cup/vision.py)、[depth.py](xiaomi_cup/cup/depth.py)、[light.py](xiaomi_cup/cup/light.py) |
+| 黄线估计、曲线跟踪 | [lane.py](xiaomi_cup/cup/lane.py)、[trajectory.py](xiaomi_cup/cup/trajectory.py) |
+| 步态、加速度限制、故障监测 | [motion.py](xiaomi_cup/cup/motion.py)、[safety.py](xiaomi_cup/cup/safety.py) |
+| ROS 传感器、本机语音、LCM 编解码 | [hardware.py](xiaomi_cup/cup/hardware.py)、[transport.py](xiaomi_cup/cup/transport.py) |
+| 路线和标定数据、载入校验 | [course.yaml](xiaomi_cup/cup/course.yaml)、[config.py](xiaomi_cup/cup/config.py) |
 
-## 安装步骤
+长任务通过 [ROS 2 Action](https://github.com/ros2/ros2_documentation/blob/humble/source/Concepts/Basic/About-Actions.rst) 对外提供反馈和取消。只有任务执行循环修改状态机。RGB、深度和本机交互使用独立回调组。相机只保留最新结果，切换任务阶段时丢弃上个阶段尚未完成的识别。控制器以单调时钟推进，和 ROS、LCM、墙钟休眠解耦。
 
-1. **安装ROS 2**：按照ROS 2官方文档安装Humble或更高版本
-2. **安装依赖包**：
-   ```bash
-   pip install opencv-python numpy pyzbar scikit-learn toml
-   ```
-3. **配置LCM**：按照LCM官方文档安装并配置
-4. **克隆代码**：将代码克隆到ROS 2工作空间的src目录
-5. **编译项目**：在ROS 2工作空间目录执行
-   ```bash
-   colcon build
-   ```
+## 路线与控制
 
-## 使用方法
+1. 离桩后识别 A 区，连续三帧一致才确认取货位。趴下且收到完成反馈后允许装货。
+2. 沿 S 弯到路口。曲线采用 Catmull–Rom 插值和等弧长采样，只在当前进度附近搜索。用标定投影在赛道法线方向采样黄线，利用中位数绝对偏差抑制误检。纯追踪算法根据目标曲率调速。可见一边时降低速度，两边都应可见却持续缺线时停车。出口最后 54 cm 允许在 RGB 持续更新的条件下短时沿用最近一次有效修正。
+3. 绿箭头指示去程，另一侧为返程。左行下道经过石板和限高杆，右行上道经过坡道和黄灯。返程按相反顺序处理对应障碍。
+4. 黄灯通过颜色、圆度、视直径和已对齐深度判断。将读数换算为赛道纵向位置，取三帧中值。前脚距离目标约 50 cm，确认机身静止后依次播报 5 至 1。至少停满 5 秒，并等待语音进程结束。
+5. 在 B 区先卸货，再直接穿过通道到另一库位取货。若已对齐返程入口，直接驶入。返回 A 区另一库位卸货。
+6. 按起始位姿横向对准、倒车返桩，趴下后确认插线，播报“充电中”。
 
-1. **启动ROS 2环境**：
-   ```bash
-   source /opt/ros/humble/setup.bash
-   source install/setup.bash
-   ```
+## ROS 2 使用
 
-2. **运行主程序**：
-   ```bash
-   ros2 run <package_name> main
-   ```
+从仓库根目录运行，先加载 Humble。仿真模式无需小米专用消息包。
 
-3. **功能模块使用**：
-   - 二维码扫描：自动扫描环境中的二维码，获取任务信息
-   - 黄线循迹：沿黄线自主导航
-   - 绿箭头识别：识别绿箭头方向，调整行驶方向
-   - 障碍物检测：通过深度相机检测障碍物，实现避障
+```bash
+source /opt/ros/humble/setup.bash
+rosdep install --from-paths xiaomi_interfaces xiaomi_cup --ignore-src -r -y
+colcon build --packages-up-to xiaomi_cup --symlink-install
+source install/setup.bash
+ros2 run xiaomi_cup mission --ros-args -p sim_a:=1 -p sim_b:=2 -p sim_arrow:=left
+```
 
-## 配置说明
+另一终端加载相同环境后提交一次完整任务。
 
-- **相机话题**：默认使用`/image_rgb/compressed`作为彩色相机话题，`/camera/depth/image_rect_raw`作为深度相机话题
-- **控制参数**：在代码中可调整黄线循迹的ROI参数、控制增益等
-- **步态参数**：在`toml`目录下的配置文件中定义机器人的步态参数
+```bash
+ros2 action send_goal /xiaomi/run xiaomi_interfaces/action/RunMission "{}" --feedback
+```
 
-## 常见问题
+仅在模拟模式下，反馈 `awaiting_confirmation` 为真时可用以下服务模拟一次装卸确认。四次装卸各确认一次。
 
-1. **二维码扫描失败**：检查相机焦距、光线条件，确保二维码清晰可见
-2. **黄线循迹偏差**：调整颜色阈值、ROI参数，适应不同光照条件
-3. **深度相机数据异常**：检查相机连接、重新标定相机
-4. **机器人定位不准**：检查LCM通信、传感器校准
+```bash
+ros2 service call /xiaomi/confirm std_srvs/srv/Trigger "{}"
+```
 
-## 项目结构说明
+取消当前 Action 可结束本次运行。调用以下停止服务会锁定节点，检查现场并重启节点后才能接受新任务。
 
-- **主控制模块**：`main.py`，实现机器人的控制逻辑和任务执行
-- **感知模块**：包括二维码扫描、黄线循迹、绿箭头识别、深度相机数据处理
-- **定位模块**：`robot_localization_lcm_listener.py`，获取机器人位置和姿态
-- **控制模块**：`Robot_Ctrl`类，实现机器人的运动控制
+```bash
+ros2 service call /xiaomi/stop std_srvs/srv/Trigger "{}"
+```
 
-## 扩展建议
+## 旧版迁移
 
-1. **增加传感器**：添加IMU、LiDAR等传感器，提高环境感知能力
-2. **优化算法**：使用更高级的导航算法，如SLAM、路径规划等
-3. **人机交互**：增加GUI界面，便于操作和监控
-4. **多机器人协作**：实现多机器人协同完成任务
+原版代码保留在 Git 提交 `58159f7`。旧的 `main.py`、分散的相机节点和 `config.toml` 已退出运行路径。无需旧版缺失的 `Lcm_Struct` 文件夹和月球步 TOML。运动控制直接选择固件支持的步态。旧深度话题只有经过彩色相机坐标系配准才能用于黄灯测距。深度反投影函数保留在 `depth.py`，新版任务不主动发布点云。
 
-## 联系方式
-
-如有问题或建议，请联系项目团队。
-
----
-
-**注**：本项目为2025年智能系统创新设计赛参赛作品，仅供学习和参考。
+本项目为 2025 年赛题学习与验证代码。
