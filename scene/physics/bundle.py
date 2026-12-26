@@ -28,6 +28,7 @@ CONTROLLER = [
     "route",
     "safety",
     "sim",
+    "survey",
     "trajectory",
     "vision",
 ]

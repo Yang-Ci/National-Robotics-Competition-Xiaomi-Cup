@@ -52,6 +52,9 @@ class Sensors:
         self.labels = {}
         self.lane = None
 
+    def measure(self, session, sample):
+        return replace(sample, vision=self.capture(session, sample))
+
     def capture(self, session, sample):
         control, tick = session.control, session.ticks
         step = control.step

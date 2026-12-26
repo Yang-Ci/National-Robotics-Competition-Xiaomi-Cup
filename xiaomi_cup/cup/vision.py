@@ -14,10 +14,44 @@ def bay_label(text):
     return "".join(match.groups()) if match else ""
 
 
+def decoded(detector, image):
+    try:
+        code, quad, _ = detector.detectAndDecode(image)
+    except (cv2.error, UnicodeDecodeError):
+        # Very small or damaged symbols can yield an unsupported QR mode.
+        return "", None
+    return code, quad
+
+
+def small_qr(detector, region):
+    """Recover short version-1 codes blurred to roughly two pixels per cell."""
+    if not region.size or max(region.shape) * 3 > 1080:
+        return ""
+    smooth = cv2.GaussianBlur(region, (5, 5), 0.8)
+    sharp = cv2.addWeighted(region, 8, smooth, -7, 0)
+    large = cv2.resize(sharp, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+    _, binary = cv2.threshold(large, 0, 255, cv2.THRESH_OTSU)
+    code, quad = decoded(detector, binary)
+    if code or quad is None:
+        return code
+    # Sample cell centres inside the *detected* corners. No pre-rendered
+    # symbols or job numbers. Require a real decoder and its checksum again.
+    side = 21 * 6
+    corners = np.float32([[0, 0], [side, 0], [side, side], [0, side]])
+    hom = cv2.getPerspectiveTransform(quad.reshape(4, 2).astype(np.float32), corners)
+    patch = cv2.warpPerspective(large, hom, (side, side), flags=cv2.INTER_CUBIC)
+    cells = patch.reshape(21, 6, 21, 6)[:, 2:5, :, 2:5].mean(axis=(1, 3))
+    _, mask = cv2.threshold(cells.astype(np.uint8), 0, 255, cv2.THRESH_OTSU)
+    quiet = np.pad(mask, 4, constant_values=255)
+    return decoded(detector, cv2.resize(quiet, None, fx=7, fy=7, interpolation=cv2.INTER_NEAREST))[
+        0
+    ]
+
+
 def read_bay(bgr, ocr=False):
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     detector = cv2.QRCodeDetector()
-    code, _, _ = detector.detectAndDecode(gray)
+    code, _ = decoded(detector, gray)
     if not code and gray.shape[1] >= 480:
         # A distant 20 cm card may have only two camera pixels per QR module.
         # Retry a bounded, centre-facing crop, keeping its actual quiet zone.
@@ -27,9 +61,11 @@ def read_bay(bgr, ocr=False):
             if not region.size or max(region.shape) * scale > 1080:
                 break
             enlarged = cv2.resize(region, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
-            code, _, _ = detector.detectAndDecode(enlarged)
+            code, _ = decoded(detector, enlarged)
             if code:
                 break
+        if not code:
+            code = small_qr(detector, region)
     if code or not ocr:
         return bay_label(code)
     import pytesseract

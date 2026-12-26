@@ -11,21 +11,19 @@ from .robot import FOOT, HIP, LOWER, OFFSET, SHOULDER, TOE_X, UPPER
 class Feedback:
     """Reads only the sensor bus. No root state, scene queries or contact data."""
 
-    def __init__(self, model, noise=None):
-        self.noise = noise
+    def __init__(self, model, pitch):
         self.model = model
         self.local = mj.MjData(model)
         self.legs = LegIMU(HIP, SHOULDER, OFFSET, UPPER, LOWER, TOE_X, FOOT)
+        self.initial_tilt = (0.0, pitch)
         self.stamp = None
 
-    def read(self, stamp, readings):
+    def read(self, stamp, readings, levels=None):
         if self.stamp == stamp:
             return self.local
-        if self.noise is not None:
-            readings = self.noise.joints(readings)
         rate, accel, q, dq = readings[:3], readings[3:6], readings[6:18], readings[18:30]
         est = self.legs
-        est.update(stamp, rate, accel, q, dq)
+        est.update(stamp, rate, accel, q, dq, levels=levels, initial_tilt=self.initial_tilt)
         self.stamp = stamp
         d, m = self.local, self.model
         # Build the kinematic model from encoders and relative IMU attitude.

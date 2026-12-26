@@ -29,13 +29,20 @@ def metadata(path):
 
 def compact(meta):
     """Video and telemetry use the same integer ticks, including repeated RGB exposures."""
-    actions, messages, track = [], [], []
+    actions, messages, track, references = [], [], [], []
     for row in meta["rows"]:
         action = row["name"]
         if action not in actions:
             actions.append(action)
         if row["speech"] not in messages:
             messages.append(row["speech"])
+        # The referee compares the estimator to the simulator only after
+        # the exposure is logged. The player never runs a controller.
+        features = "lane" if row["kind"] == "curve" else ",".join(row.get("landmarks", ()))
+        if features not in references:
+            references.append(features)
+        bias = row.get("error_cm")
+        gap = row.get("lamp_gap")
         track.append(
             [
                 actions.index(action),
@@ -46,10 +53,14 @@ def compact(meta):
                 int(row["loaded"]),
                 row["count"],
                 messages.index(row["speech"]),
+                round(bias * 10, 1) if bias is not None else None,  # mm, same precision as log
+                references.index(features),
+                round(gap * 1000) if gap is not None else None,
             ]
         )
     return {
         **{k: v for k, v in meta.items() if k != "rows"},
+        "references": references,
         "actions": actions,
         "messages": messages,
         "track": track,
@@ -72,6 +83,7 @@ def site(take, dest):
     for name in ("replay.webp", "mujoco-guidance.png"):
         shutil.copyfile(docs / name, dest / "docs" / name)
     recording = compact(metadata(take))
+    recording["revision"] = hashlib.sha256((take / "take.json").read_bytes()).hexdigest()[:10]
     track = recording.pop("track")
     recording["track"] = {}
     vision = recording.pop("vision")

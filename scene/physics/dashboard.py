@@ -9,9 +9,10 @@ import cv2
 import numpy as np
 from simulator import DT, Problem
 
-from .engine import mj
+from .drive import yaw_of
+from .engine import foot_loads, mj
 from .paint import LAYOUTS
-from .runtime import DEFAULT, World, blind_distance, close_renderer, footprint, yaw_of
+from .runtime import DEFAULT, EXPOSURE_TICKS, World, blind_distance, close_renderer, footprint
 
 
 @dataclass(frozen=True)
@@ -163,7 +164,7 @@ class Dashboard:
         self.close()
         self.spec, self.world, self.renderer = spec, w, renderer
         self.frustum = self.near = self.depression = None
-        w.eyes.inspect_exposure = self.inspect_exposure
+        w.inspect_exposure = self.inspect_exposure
         if renderer is not None:
             self.render_options = mj.MjvOption()
             self.cargo_geoms = np.flatnonzero(
@@ -300,7 +301,9 @@ class Dashboard:
         s, d = w.session, w.d
         state = s.state()
         lane = w.eyes.lanes() if state["kind"] == "curve" else None
-        captured = w.eyes.key is s.control.step and s.ticks - w.eyes.image_id <= 2
+        # A moving step exposes at 5 or 10 Hz. Retain exactly the frame the
+        # controller last consumed, including the fourth tick at 5 Hz.
+        captured = w.eyes.key is s.control.step
         if captured:
             tick = w.eyes.image_id
             rgb = w.eyes.image
@@ -320,7 +323,7 @@ class Dashboard:
         elif s.phase == self.spec.start and self.spec.seek and not s.finished:
             state["progress"] = 0.985 if state["kind"] != "curve" else 0.0
         # Sensor retains the exact RGB exposure, independent of observer orbit,
-        # decoding delay and the one or two control steps since the last image.
+        # decoding delay and the control steps since the last image.
         mapping = None
         if (
             self.renderer is not None
@@ -337,7 +340,23 @@ class Dashboard:
         r = d.xmat[1].reshape((3, 3))
         top = d.geom_xpos[w.m.geom("tray_envelope").id, 2]
         extent = np.dot(np.abs(r[2]), w.m.geom("tray_envelope").size)
+        # This join is for the external observer only. The motor policy has
+        # already run before the UI receives either position or its error.
+        estimated = w.robot.walk.location(s.now)
+        sources = []
+        if w.eyes.key is s.control.step and state["kind"] != "curve":
+            sources = list(w.eyes.survey.last)
+        if state["kind"] == "light":
+            front_x = float(np.mean(d.site_xpos[w.robot.walk.toes[:2], 0]))
+            gap = (front_x + 3 + s.problem.lamp) * sin(s.control.step.heading)
+            state["gap"] = gap if gap >= 0 else None
         state.update(
+            x=float(d.qpos[0]),
+            z=-float(d.qpos[1]),
+            yaw=float(yaw_of(d)),
+            estimate=[float(estimated.x), float(estimated.y), float(estimated.yaw)],
+            positionError=hypot(estimated.x - d.qpos[0], estimated.y - d.qpos[1]),
+            landmarks=sources,
             options=asdict(self.spec),
             stages=s.stages,
             playing=self.playing,
@@ -350,6 +369,7 @@ class Dashboard:
             showBox=self.show_box,
             plan=self.plan_markers(),
             tickRGB=tick,
+            cameraHz=round(1 / (DT * EXPOSURE_TICKS[state["kind"]])) if captured else None,
             floorMap=mapping,
             simSteps=round(w.stepcount * DT / w.m.opt.timestep),
             tilt=degrees(atan2(-r[2, 0], hypot(r[2, 1], r[2, 2]))),
@@ -364,14 +384,14 @@ class Dashboard:
             lamp=w.eyes.range_pixel if captured else None,
             measuredGap=w.eyes.range_gap if captured else None,
             blindDistance=self.near if captured else blind_distance(d, w.cam),
-            feet=w.robot.walk.contacts,
+            feet=foot_loads(w.m, w.d),
             distance=w.odometer,
             velocity=w.robot.speed,
             zBody=float(d.qpos[2]),
             clearance=float(0.40 - top - extent),
             weight=w.robot.walk.mass,
             torque=float(np.max(np.abs(d.ctrl))),
-            impact=sorted(w.robot.contacts),
+            impact=sorted(w.contacts),
         )
         return state
 

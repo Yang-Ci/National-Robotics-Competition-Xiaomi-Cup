@@ -159,7 +159,7 @@
           </div>
           <div id="motion">
             <div>
-              速度<strong><b id="speed">—</b><em>m/s</em></strong>
+              估计速度<strong><b id="speed">—</b><em>m/s</em></strong>
             </div>
             <div>
               机身俯仰<strong><b id="pitch">—</b><em>°</em></strong>
@@ -183,7 +183,7 @@
           <div class="heading">
             <svg><use href="#camera" /></svg>
             <h2>前置相机</h2>
-            <small>RGB &nbsp;640 × 480</small>
+            <small id="cameraSpec">RGB-D &nbsp;640 × 480</small>
           </div>
           <div class="visual" id="eye">
             <canvas
@@ -214,8 +214,7 @@
           <section id="readings">
             <div class="legend">
               <span><i class="sample"></i>黄线采样点</span
-              ><span><i class="estimate"></i>估计中线</span
-              ><small id="hz"></small>
+              ><span><i class="estimate"></i>估计中线</span>
             </div>
             <div class="reading">
               <span id="senseLabel">有效采样</span><b id="matches">—</b>
@@ -323,7 +322,7 @@
               </select></label
             >
             <label
-              >巡线传感器<select id="perturbation">
+              >全程传感器<select id="perturbation">
                 <option value="none">标准采样</option>
                 <option value="first">扰动测试 A</option>
                 <option value="second">扰动测试 B</option>

@@ -166,7 +166,7 @@ class Session:
         sample = replace(
             sample, speaking=now < self.speech_until, charging=step.kind == "charge" and accepted
         )
-        sample = replace(sample, vision=self.sensors.capture(self, sample))
+        sample = self.sensors.measure(self, sample)
         cmd = ctl.tick(now, sample)
         if cmd.speech:
             self.speech = cmd.speech

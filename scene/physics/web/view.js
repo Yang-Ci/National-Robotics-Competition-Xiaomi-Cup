@@ -412,13 +412,22 @@ function overlay(f) {
     c.lineWidth = 3;
     c.stroke();
   }
-  let mode = "前视",
-    info =
-      "画面来自机身前置相机。最近可见距离以镜头垂足为起点，按水平地面估算。";
-  let label = "当前任务",
-    value = f.stages[f.phase],
-    hint = "货箱状态",
-    metric = f.loaded ? "已装货" : "空箱";
+  const seen = f.landmarks || [];
+  const anchor = seen.includes("panel")
+    ? "箭头牌平面"
+    : seen.includes("stones")
+      ? "石板前缘"
+      : seen.includes("grade")
+        ? "坡面转折"
+        : seen.includes("north") || seen.includes("east")
+          ? "赛场围挡"
+          : null;
+  let mode = anchor ? "深度校正" : "腿部里程计",
+    info = "IMU 和关节编码器估计运动。定位误差仅供裁判核对。";
+  let label = "定位依据",
+    value = anchor || (seen.includes("tilt") ? "地面姿态" : "IMU + 关节"),
+    hint = "裁判测得偏差",
+    metric = number(f.positionError * 100, " cm");
   if (curve) {
     info = lane
       ? "前摄定位黄线，IMU 和腿部里程计补足近处盲区。"
@@ -460,21 +469,33 @@ function overlay(f) {
     if (!visible) info = "正在显示控制器收到的原始 RGB，未叠加采样点。";
   } else if (f.name === "限高杆") {
     mode = "低姿通行";
-    hint = "杆底与箱顶高差";
+    hint = "裁判测得余量";
     metric = number(f.clearance * 100, " cm");
-    info = "限高杆底部距地 40 cm。箱顶高度随姿态实时变化。";
+    info = "限高区全程低姿通行。货箱余量由裁判独立测量。";
   } else if (f.kind === "light") {
     mode = f.countdown ? "黄灯倒计时 " + f.countdown : "黄灯区";
-    label = "前足至灯心投影";
+    label = "裁判测得间距";
     value = f.gap == null ? "已通过" : number(f.gap, " m", 2);
     hint = "RGB-D 测距";
     metric = f.measuredGap == null ? "—" : number(f.measuredGap, " m", 2);
     info = "前置 RGB 定位黄灯，同一视角的深度图估算前足至灯心投影的距离。";
   } else if (f.kind === "scan") {
     mode = "识别标牌";
+    label = "当前任务";
+    value = f.stages[f.phase];
     hint = "标牌";
     metric = f.recognized[f.name] || "识别中";
-    info = "用机身俯仰调整取景，连续三帧读到同一标牌后执行任务。";
+    info = seen.includes("panel")
+      ? "两帧箭头牌深度一致，已修正定位。行驶方向取自前摄识别的箭头。"
+      : "用机身俯仰调整取景，连续三帧读到同一标牌后执行任务。";
+  } else if (f.kind === "wait" || f.kind === "charge") {
+    mode = f.kind === "wait" ? "等待装卸" : "等待插线";
+    info = f.options.manual
+      ? "按确认键模拟现场操作。"
+      : "本次由仿真程序模拟装卸确认和充电线反馈。";
+  } else if (f.kind === "dock") {
+    mode = "倒车返桩";
+    info = "用离桩时的参考点对齐。前置相机看不到后方障碍。";
   }
   text("mode", mode);
   text("senseLabel", label);
@@ -488,7 +509,12 @@ function overlay(f) {
     number(f.blindDistance == null ? null : f.blindDistance * 100, " cm"),
   );
   text("info", curve && showGround ? inspection : info);
-  text("hz", curve ? "10 Hz" : "");
+  text(
+    "cameraSpec",
+    f.cameraHz
+      ? "RGB-D  640 × 480 · " + f.cameraHz + " Hz"
+      : "观察画面 · 640 × 480",
+  );
   document.querySelector(".legend").hidden = !curve;
   text("nearLabel", f.name === "坡道" ? "至水平基准面" : "最近可见地面");
   text(
@@ -758,7 +784,7 @@ function labels() {
   const left = (variant === "first") === (+$("start").value === 2);
   text(
     "perturb-note",
-    "叠加图像模糊、压缩和传感器噪声。" +
+    "全程加入图像模糊、深度缺测、IMU 和编码器噪声。" +
       (canSeek && $("seek").checked
         ? "入口偏" +
           (left ? "左" : "右") +

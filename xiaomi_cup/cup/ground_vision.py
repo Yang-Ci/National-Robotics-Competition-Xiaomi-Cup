@@ -95,24 +95,34 @@ class Image:
         self.edges = boundaries(self.dark, self.yellow)
 
 
-def clearance(depth, optics, travel):
-    """Nearest obstacle in a torso-width corridor using aligned optical z (m)."""
+def clearance(depth, optics, travel=None):
+    """Nearest obstacle ahead measured from the body origin, in metres.
+
+    On level paint the IMU and leg height define a floor-relative corridor.
+    On steps and grades follow the body instead, to avoid treating an uphill
+    section in front of the legs as a vertical obstacle.
+    """
     width, height = optics.size
     if depth is None or depth.shape != (height, width):
         return None
     fx, fy, cx, cy = optics.intrinsics
     z = depth[::8, ::8].astype(float)
-    valid = np.isfinite(z) & (z > 0.06) & (z < 5.0)
-    if valid.mean() < 0.16:
+    far, coverage = (5.0, 0.16) if travel is not None else (8.0, 0.10)
+    valid = np.isfinite(z) & (z > 0.06) & (z < far)
+    if valid.mean() < coverage:
         return None
     v, u = np.nonzero(valid)
     z = z[valid]
     rays = np.column_stack(((8 * u - cx) / fx * z, (8 * v - cy) / fy * z, z))
-    body = attitude(travel.roll, travel.pitch)
-    xyz = (rays @ optics.rotation + optics.position) @ body.T
-    forward, lateral, high = xyz.T
-    high = high + travel.height
-    obstacle = (np.abs(lateral) < 0.2) & (high > 0.065) & (high < 0.50) & (forward > 0)
+    xyz = rays @ optics.rotation + optics.position
+    if travel is not None:
+        xyz = xyz @ attitude(travel.roll, travel.pitch).T
+        xyz[:, 2] += travel.height
+        half_width, low, high = 0.20, 0.065, 0.50
+    else:
+        half_width, low, high = 0.19, -0.08, 0.20
+    forward, lateral, height = xyz.T
+    obstacle = (np.abs(lateral) < half_width) & (height > low) & (height < high) & (forward > 0)
     if obstacle.sum() < 4:
         return float("inf")
     return float(np.partition(forward[obstacle], 3)[3])

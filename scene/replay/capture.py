@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import mujoco
 import numpy as np
-from physics.runtime import DEFAULT, DT, World, blind_distance
+from physics.runtime import DEFAULT, DT, EXPOSURE_TICKS, World, blind_distance
 from physics.telemetry import lane_view
 
 
@@ -38,7 +38,12 @@ def capture(folder):
             poses.append(w.d.qpos.copy())
             height = w.d.xmat[1].reshape(3, 3)
             pitch = np.arcsin(np.clip(-height[2, 0], -1, 1))
+            estimate = w.robot.walk.location(s.now)
             row = {
+                "estimate": [round(float(estimate.x), 4), round(float(estimate.y), 4)],
+                "error_cm": round(
+                    100 * float(np.hypot(estimate.x - w.d.qpos[0], estimate.y - w.d.qpos[1])), 2
+                ),
                 "phase": phase,
                 "kind": step.kind,
                 "name": step.name,
@@ -49,9 +54,9 @@ def capture(folder):
                 "count": s.control.light.count if s.control.light else None,
                 "speech": s.speech if s.now < s.speech_until else "",
             }
-            # On recognition stages save the exact RGB frame sent to OpenCV.
-            # Other stages have an observer exposure at the same lens position.
-            sensing = step.kind in ("curve", "scan", "light")
+            # All driving and recognition stages reuse the sensor exposure.
+            # The stationary actions get observer-only views from the same lens.
+            sensing = step.kind in EXPOSURE_TICKS
             fresh = step is not previous or tick - last_frame >= 2
             rgb = w.render_sensor() if fresh and not sensing else None
             near = blind_distance(w.d, w.cam) if step.kind == "curve" else None
@@ -74,10 +79,14 @@ def capture(folder):
                     data["offset"] = round(100 * pilot.offset, 1)
                     images_meta[tick] = data
             row["frame"] = last_frame
+            row["sensing"] = sensing
+            row["landmarks"] = list(w.eyes.survey.last) if sensing and step.kind != "curve" else []
+            row["services"] = s.visits
+            row["lamp_gap"] = w.eyes.range_gap if step.kind == "light" else None
             records.append(row)
             previous = step
-        if s.control.error or w.robot.contacts or s.control.step.name != "充电中":
-            raise RuntimeError((s.control.error, s.control.step.name, w.robot.contacts))
+        if s.control.error or w.contacts or s.control.step.name != "充电中":
+            raise RuntimeError((s.control.error, s.control.step.name, w.contacts))
         if [p["index"] for p in phases] != list(range(14)) or s.visits != 4:
             raise RuntimeError("Incomplete mission")
         if len(w.eyes.pilots) != 2 or not all(p.done for p in w.eyes.pilots):

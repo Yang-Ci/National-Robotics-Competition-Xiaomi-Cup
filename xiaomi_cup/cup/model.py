@@ -47,6 +47,9 @@ class Sample:
     speed: float = 0.0
     walking: bool = True
     clearance: Optional[float] = float("inf")
+    leveling: bool = False
+    # Express this and clearance in the same frame (lens or body centre).
+    standing_clearance: float = 0.25
 
 
 @dataclass(frozen=True)

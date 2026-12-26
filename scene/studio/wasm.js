@@ -13,8 +13,6 @@ export function bindings(mj) {
       const m = (this.m = mj.MjModel.from_xml_string(xml));
       this.states = new Set();
       this.force = new mj.DoubleBuffer(6);
-      this.normal = new mj.DoubleBuffer(3);
-      this.hit = new mj.IntBuffer(1);
       this.bias = new mj.DoubleBuffer(m.nv);
       const opt = m.opt;
       this.info = JSON.stringify({
@@ -49,8 +47,7 @@ export function bindings(mj) {
     }
     close() {
       for (const state of this.states) state.close();
-      for (const h of [this.force, this.normal, this.hit, this.bias, this.m])
-        h.delete();
+      for (const h of [this.force, this.bias, this.m]) h.delete();
     }
   }
   class Data {
@@ -120,21 +117,6 @@ export function bindings(mj) {
         contacts.delete();
       }
       return JSON.stringify(rows);
-    }
-    range(x, y, z, dx, dy, dz) {
-      const { m, hit, normal } = this.owner;
-      const dist = mj.mj_ray(
-        m,
-        this.d,
-        [x, y, z],
-        [dx, dy, dz],
-        [1, 0, 0, 0, 0, 0],
-        1,
-        -1,
-        hit,
-        normal,
-      );
-      return dist;
     }
   }
   return { version: mj.mj_versionString(), compile: (xml) => new Model(xml) };

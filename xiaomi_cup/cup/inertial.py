@@ -1,4 +1,4 @@
-"""Onboard proprioception for a level mat. No world frame, waypoints or simulator."""
+"""Leg and inertial odometry. The caller can supply predicted support elevations."""
 
 from dataclasses import dataclass
 from math import atan2, cos, hypot, sin
@@ -48,6 +48,33 @@ class LegIMU:
         self.feet = None
         self.supports = 0
         self.spin = None
+        self.bias = np.zeros(3)
+        self.visual_bias = None
+        self.removed_yaw = 0.0
+        self.quiet = self.calibrated = 0.0
+
+    def gyro(self, rate, dq, dt):
+        """Zero-rate updates after sustained stillness, including loading stops."""
+        # No commanded velocities or phase labels. Ignore the first fraction
+        # of each standstill, when the chassis may still be settling.
+        if max(abs(rate)) < 0.025 and max(abs(dq)) < 0.12:
+            self.quiet += dt
+            if self.quiet > 0.25:
+                self.calibrated = min(25.0, self.calibrated + dt)
+                self.bias += (rate - self.bias) * (dt / self.calibrated)
+        else:
+            self.quiet = 0.0
+        corrected = rate - self.bias if self.calibrated > 0.40 else rate
+        # A slowly creeping foot can look still. When independent visual
+        # calibration disagrees beyond 0.4 degrees per minute, use it for z.
+        if (
+            self.visual_bias is not None
+            and abs(rate[2] - corrected[2] - self.visual_bias) > 0.00012
+        ):
+            corrected = corrected.copy()
+            corrected[2] = rate[2] - self.visual_bias
+        self.removed_yaw += (rate[2] - corrected[2]) * dt
+        return corrected
 
     def kinematics(self, q):
         hip, shoulder, offset, upper, lower, toe_x, _ = self.dims
@@ -65,10 +92,12 @@ class LegIMU:
             )
         return result
 
-    def update(self, stamp, rate, accel, q, dq):
+    def update(self, stamp, rate, accel, q, dq, *, levels=None, initial_tilt=None):
+        """Fuse kinematics and gyro. Swing feet are excluded with a NaN level."""
         dt = stamp - self.t if self.t is not None else 0.0
-        if not 0.0 <= dt <= 0.05 or not np.isfinite(np.r_[rate, accel, q, dq]).all():
+        if not 0.0 <= dt <= 0.05 or not np.isfinite(np.r_[stamp, rate, accel, q, dq]).all():
             raise ValueError("IMU 或关节数据异常")
+        rate = self.gyro(rate, dq, dt)
         if self.t is None:
             ax, ay, az = accel
             # The previous gait can still be unloading a diagonal. Limit
@@ -76,6 +105,8 @@ class LegIMU:
             self.start = stamp
             self.roll = max(-0.05, min(0.05, atan2(ay, az)))
             self.pitch = max(-0.05, min(0.05, atan2(-ax, hypot(ay, az))))
+            if initial_tilt is not None:
+                self.roll, self.pitch = initial_tilt
         else:
             gx, gy, gz = 0.5 * (self.rate + rate)
             s, c = sin(self.roll), cos(self.roll)
@@ -89,13 +120,19 @@ class LegIMU:
         body = self.kinematics(q)
         feet = body @ R.T
         z = feet[:, 2]
+        if levels is not None:
+            # Express each predicted stance pad relative to its own step.
+            # Swing heights must never be interpreted as ground observations.
+            z = np.where(np.isfinite(levels), z - levels, np.inf)
+            if not np.isfinite(z).any():
+                raise ValueError("缺少支撑腿")
         # Only fit the support plane in brief four-leg stance. In diagonal
         # support it would be unobservable about the line joining the pads.
         # Startup commands stationary support for 0.68 s. Estimate the
         # loaded stance normal even when the first IMU sample was in swing.
         settling = 0.065 < stamp - self.start < 0.54
         gate, gain = (0.05, 19.0) if settling else (0.0025, 4.0)
-        if z.max() - z.min() < gate and dt:
+        if z.max() - z.min() < gate and dt and (levels is None or np.ptp(levels) < 0.0001):
             self.pitch += dt * gain * ((z[0] + z[1]) - (z[2] + z[3])) / (4 * self.dims[0])
             self.roll -= (
                 dt * gain * ((z[0] + z[2]) - (z[1] + z[3])) / (4 * (self.dims[1] + self.dims[2]))
@@ -109,13 +146,23 @@ class LegIMU:
         spin = (np.column_stack((da, (dh + dk) * np.cos(a), (dh + dk) * np.sin(a))) + rate) @ R.T
         rolling = np.column_stack((spin[:, 1], -spin[:, 0])) * pad
         if self.feet is not None and dt:
-            valid = down & self.down & (np.abs(z - self.feet[:, 2]) < 0.15 * dt + 0.00012)
+            valid = down & self.down & (np.abs(feet[:, 2] - self.feet[:, 2]) < 0.15 * dt + 0.00012)
             if valid.sum() < 2:
                 valid = down & self.down
             self.supports = int(valid.sum())
             if self.supports:
                 v = (self.feet[:, :2] - feet[:, :2]) / dt + 0.5 * (rolling + self.spin)
-                dx, dy = v[valid].mean(axis=0)
+                if levels is None:
+                    dx, dy = v[valid].mean(axis=0)
+                else:
+                    # A just-unloaded foot can still be level with its partner.
+                    # Reject its velocity when it disagrees with recent motion.
+                    prior = np.array([self.vx, self.vy])
+                    error = np.sum(np.square(v - prior), axis=1)
+                    best = float(error[valid].min()) ** 0.5
+                    use = valid & (error <= (best + 0.055) ** 2)
+                    innovation = v[use].mean(axis=0) - prior
+                    dx, dy = prior + innovation * min(1.0, 0.14 / max(best, 1e-6))
                 self.vx += min(1.0, dt / 0.012) * (dx - self.vx)
                 self.vy += min(1.0, dt / 0.012) * (dy - self.vy)
             else:

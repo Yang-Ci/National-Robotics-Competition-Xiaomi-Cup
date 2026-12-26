@@ -128,7 +128,3 @@ def mj_step(model, data, nstep=1):
 
 def mj_contactForce(model, data, index, out):
     out[:] = data.contact[index].force
-
-
-def mj_ray(model, data, point, direction, group, static, ignored, hit):
-    return data.native.range(*point, *direction)

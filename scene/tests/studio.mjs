@@ -138,6 +138,7 @@ try {
   assert(
     lane.depthUsed && lane.samples > 2 && lane.simSteps > 0 && lane.torque > 0,
   );
+  assert.equal(lane.cameraHz, 10);
   assert.equal(lane.options.problem.arrow, "right");
   assert.equal(lane.stages[4], "去程 · 坡道");
   assert.equal(lane.stages[12], "A-1 卸货");
@@ -247,10 +248,19 @@ try {
         result.elapsed,
         result.name,
         result.recognized,
+        "dock (cm)",
+        (100 * Math.hypot(result.x - 6.655, result.z - 0.925)).toFixed(2),
+        "estimation error (cm)",
+        (100 * result.positionError).toFixed(2),
         result.error,
       );
       assert(result.done && !result.error);
       assert.equal(result.name, "充电中");
+      assert.equal(result.visits, 4);
+      assert(!result.loaded);
+      assert.deepEqual(result.impact, []);
+      assert(Math.hypot(result.x - 6.655, result.z - 0.925) < 0.03);
+      assert(result.positionError > 0 && result.positionError < 0.05);
       assert.deepEqual(result.recognized, { A: "A" + a, B: "B" + b, arrow });
       assert.deepEqual(
         await page.evaluate(() =>

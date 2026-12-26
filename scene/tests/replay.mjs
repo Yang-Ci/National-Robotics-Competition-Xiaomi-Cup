@@ -17,6 +17,37 @@ try {
   const open = (query) =>
     page.goto(new URL(query, base).href, { waitUntil: "domcontentloaded" });
   const items = page.locator("#queue .item");
+  // Open a paused correction in the sign chapter. A single control tick
+  // should update telemetry even when the RGB-D exposure hasn't changed.
+  await open("?stage=04&t=0.30&view=camera&single=1");
+  const pausedAt = async (tick) => {
+    await page.waitForFunction((i) => {
+      const camera = document.getElementById("front");
+      const recording = window.RECORDING;
+      const sample = recording.track[3]?.[i];
+      return (
+        sample &&
+        camera.paused &&
+        camera.readyState >= 2 &&
+        !camera.seeking &&
+        Math.abs(camera.currentTime * recording.fps - i) < 0.1 &&
+        document.getElementById("errorCm").textContent ===
+          (sample[8] / 10).toFixed(2)
+      );
+    }, tick);
+  };
+  await pausedAt(6);
+  await page.keyboard.press("Shift+ArrowRight");
+  await pausedAt(7);
+  const panel = await page.evaluate(() => {
+    const recording = window.RECORDING;
+    return recording.references[recording.track[3][7][9]]
+      .split(",")
+      .includes("panel");
+  });
+  if (panel)
+    assert.match(await page.locator("#refSource").innerText(), /箭头牌/);
+  console.log("Paused deep link and single-frame positioning passed");
   await open("?stage=03&t=24.10&view=camera&single=1");
   await page.waitForFunction(() => {
     const camera = document.getElementById("front");
@@ -30,6 +61,10 @@ try {
   assert.equal(await page.locator("#follow").getAttribute("src"), null);
   assert.equal(await page.locator("#continuous").isChecked(), false);
   assert.equal(await items.count(), 14);
+  await page.waitForFunction(() =>
+    document.getElementById("refSource").textContent.includes("黄线"),
+  );
+  assert(Number.isFinite(Number(await page.locator("#errorCm").textContent())));
   await click("#draw");
   assert.equal(
     await page.locator("#draw").getAttribute("aria-pressed"),
@@ -62,15 +97,19 @@ try {
           if (!ready(clip)) return false;
           if (!hd)
             return (
-              clip.currentSrc.endsWith("/" + name + "-pair.mp4") &&
+              new URL(clip.currentSrc).pathname.endsWith(
+                "/" + name + "-pair.mp4",
+              ) &&
               clip.videoWidth === 832 &&
               !camera.hasAttribute("src") &&
               !document.getElementById("inset").hidden
             );
           return (
-            clip.currentSrc.endsWith("/" + name + ".mp4") &&
+            new URL(clip.currentSrc).pathname.endsWith("/" + name + ".mp4") &&
             ready(camera) &&
-            camera.currentSrc.endsWith("/" + name + "-front.mp4") &&
+            new URL(camera.currentSrc).pathname.endsWith(
+              "/" + name + "-front.mp4",
+            ) &&
             Math.abs(clip.currentTime - camera.currentTime) < 0.14 &&
             clip.videoWidth === 1280 &&
             camera.videoWidth === 640

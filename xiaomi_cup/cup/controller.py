@@ -92,7 +92,7 @@ class Controller:
                 return self._lost("前向深度无效")
             speed = max(s.speed, self.drive.last.forward)
             stop = (
-                max(0.25, self.config.front_offset + 0.10)
+                max(0.25, s.standing_clearance, self.config.front_offset + 0.10)
                 + 0.30 * speed
                 + speed**2 / (2 * self.config.motion.acceleration)
             )
@@ -192,6 +192,8 @@ class Controller:
         yaw = self.config.motion.heading_gain * error - sign * clamp(
             self.config.motion.lateral_gain * lateral, 0.35
         )
+        if self.light and self.light.complete and s.leveling:
+            return self.drive.stop()
         if self.light and not self.light.complete:
             try:
                 remaining, speech, missing = self.light.step(

@@ -13,6 +13,7 @@ mj = pytest.importorskip("mujoco")
 import front  # noqa: E402
 from physics.dashboard import Start, ground_map, overlay_pixels  # noqa: E402
 from physics.drive import Walk  # noqa: E402
+from physics.engine import foot_loads  # noqa: E402
 from physics.export import export  # noqa: E402
 from physics.field import DEFAULT, compile_field, surface  # noqa: E402
 from physics.runtime import Dynamics, World, blind_distance, footprint  # noqa: E402
@@ -67,7 +68,7 @@ def test_gravity_contacts_and_torques(course):
     bot = Walk(course, d, 6.5, 0, np.pi / 2, 0.24, ground=surface)
     for _ in range(10):
         bot.advance(Command(height=0.24))
-    assert sum(bot.contacts) == pytest.approx(bot.weight, rel=0.05)
+    assert sum(foot_loads(course, d)) == pytest.approx(bot.weight, rel=0.05)
     for _ in range(35):
         bot.advance(Command(height=0.24, forward=0.15))
     assert 0.21 < d.qpos[1] < 0.30
@@ -85,7 +86,7 @@ def test_reverse_bay_stays_supported(course):
         bot.advance(Command(height=0.24))
     for i in range(106):
         bot.advance(Command("bay", height=0.24, forward=-min((i + 1) * 0.024, 0.17), lift=0.035))
-        assert any(bot.contacts)
+        assert any(foot_loads(course, d))
         assert d.xmat[1, 8] > np.cos(np.deg2rad(4))
     assert -0.94 < d.qpos[1] < -0.80
 
@@ -146,12 +147,17 @@ def test_missing_rgb_stops_even_with_a_recent_fit():
 def test_marker_pixels_are_the_source_of_the_vote():
     cv2.setNumThreads(1)
     with World(start=1, seek=False) as w:
-        sensor = w.render_sensor
-        w.render_sensor = lambda: np.full((480, 640, 3), 220, np.uint8)
+        sensor = w.eyes.read_rgbd
+
+        def blank_card(kind):
+            rgb, depth = sensor(kind)
+            return np.full_like(rgb, 220), depth
+
+        w.eyes.read_rgbd = blank_card
         for _ in range(13):
             w.advance()
         assert w.session.control.step.name == "A" and not w.eyes.labels
-        w.render_sensor = sensor
+        w.eyes.read_rgbd = sensor
         for _ in range(15):
             w.advance()
         assert w.eyes.labels["A"] == "A1"
@@ -177,6 +183,20 @@ def test_nearest_lamp_and_depth_stop():
         assert [k for k, t in counts] == [5, 4, 3, 2, 1]
         assert all(b[1] - a[1] > 0.999 for a, b in zip(counts, counts[1:]))
         assert c.light.complete
+        # Looking up to see a close signal can require >20 degrees of pitch.
+        # After release the machine must recover level support before launch.
+        assert w.robot.walk.feedback.legs.pitch < -0.2
+        stopped = 0
+        for _ in range(20):
+            w.advance()
+            assert not c.error
+            if w.robot.last.forward > 0:
+                break
+            stopped += 1
+            assert not any(w.robot.walk.stride)
+        assert 2 <= stopped < 20
+        assert abs(w.robot.walk.feedback.legs.pitch) < 0.05
+        assert w.robot.last.forward > 0
 
 
 @render
@@ -240,10 +260,12 @@ def test_start_across_the_slope_transition(course, x, yaw):
     d = mj.MjData(course)
     bot = Walk(course, d, x, 1.0, yaw, 0.24, ground=surface)
     assert 0.20 < bot.pitch < 0.35
-    assert np.allclose(d.site_xpos[bot.toes], bot.feet, atol=1e-6)
+    # The servo stores feet in the local odometry frame.
+    expected = [(*bot.alignment.xy(xf, yf), zf) for xf, yf, zf in bot.feet]
+    assert np.allclose(d.site_xpos[bot.toes], expected, atol=1e-6)
     for _ in range(6):
         bot.advance(Command(height=0.24))
-    assert min(bot.contacts) > 10
+    assert min(foot_loads(course, d)) > 10
     assert np.linalg.norm(d.qvel[:6]) < 0.01
 
 
@@ -318,3 +340,126 @@ def test_invalid_depth_and_blocked_lane_stop():
         w.advance()
         w.advance()
         assert w.robot.last.forward == 0 and w.session.control.error == "前方净空不足"
+
+
+def test_plant_offset_is_hidden_from_servo_and_lost_motor_packets_fail_closed(course):
+    d = mj.MjData(course)
+    bot = Walk(course, d, 6.5, 0, 0.0, height=0.24, ground=surface, spawn_error=(0.04, 0.06))
+    assert bot.port.read()[1].shape == (30,)
+    with pytest.raises(ValueError, match="IMU"):
+        bot.feedback.read(float("nan"), np.zeros(30))
+    local = bot.estimate()
+    pose = bot.location(0.0)
+    assert pose.x == pytest.approx(6.5)
+    assert pose.y == pytest.approx(0.0) and pose.yaw == pytest.approx(0.0)
+    assert d.qpos[1] == pytest.approx(0.04)
+    assert local is not d
+    # Freeze the sensor packet and corrupt only the privileged state. The
+    # shadow-model IK, bias compensation and commanded torques must stay finite.
+    d.qpos[:] = d.qvel[:] = d.site_xpos[:] = float("nan")
+    assert np.isfinite(bot.torques(Command(height=0.24), 2)).all()
+    with pytest.raises(ValueError, match="IMU"):
+        bot.feedback.read(0.004, np.full(30, np.nan))
+    with pytest.raises(ValueError, match="IMU"):
+        bot.feedback.read(0.4, np.zeros(30))
+
+
+@render
+@pytest.mark.parametrize("arrow", ["left", "right"])
+def test_junction_uses_visible_sign_geometry_after_drift(arrow):
+    cv2.setNumThreads(1)
+    with World(
+        replace(DEFAULT, arrow=arrow),
+        start=3,
+        single=True,
+        seek=False,
+        full=False,
+        spawn_error=(0.03, 0.02),
+    ) as w:
+        for _ in range(50):
+            w.advance()
+            if "panel" in w.eyes.survey.last:
+                break
+        assert w.eyes.labels["arrow"] == arrow
+        assert w.eyes.survey.counts["panel"] == 1
+        assert not w.contacts and not w.session.control.error
+        estimate = w.robot.walk.location(w.session.now)
+        assert np.linalg.norm(w.d.qpos[:2] - [estimate.x, estimate.y]) < 0.02
+
+
+@render
+def test_replay_has_no_plant_or_access_to_the_problem():
+    from physics.audit import AuditedWorld
+
+    cv2.setNumThreads(1)
+    with AuditedWorld(DEFAULT, full=False, spawn_error=(0.03, -0.04)) as w:
+        with pytest.raises(AssertionError, match="unavailable"):
+            _ = w.peer.problem.arrow
+        for _ in range(80):
+            w.advance()
+        assert not w.session.control.error and w.robot.last.forward > 0
+        assert w.exposures > 0 and w.commands == 80
+        assert w.replay.steps == round(w.d.time / w.m.opt.timestep)
+        assert w.replay.torques > w.commands
+        assert w.eyes.survey.counts["north"] > 0
+        assert w.eyes.forward_range is not None
+        assert abs(w.robot.walk.location(w.session.now).x - w.d.qpos[0]) > 0.001
+
+
+@render
+@pytest.mark.parametrize("value,reason", [(np.nan, "前向深度无效"), (0.08, "前方净空不足")])
+def test_forward_depth_failure_stops_straight_travel(value, reason):
+    cv2.setNumThreads(1)
+    with World(start=0, single=False, seek=False, full=False) as w:
+        for _ in range(80):
+            w.advance()
+        assert w.session.control.step.kind == "walk" and w.robot.last.forward > 0.1
+        # Keep the physical road clear. Only the front depth measurement changes.
+        w.render_depth = lambda: np.full((480, 640), value, dtype=np.float32)
+        for _ in range(4):
+            w.advance()
+        assert not w.robot.last.forward
+        for _ in range(30):
+            w.advance()
+        assert w.session.control.error == reason
+        assert not w.contacts
+
+
+@pytest.mark.parametrize("offset", [(float("nan"), 0), (0.001, float("inf")), (-0.121, 0)])
+def test_invalid_spawn_is_rejected_before_allocating_a_renderer(offset):
+    with pytest.raises(ValueError, match="初始偏差"):
+        World(spawn_error=offset)
+
+
+def test_cli_recipe_and_complete_mission_guards(monkeypatch):
+    from physics import validate
+
+    runs = []
+
+    def exercise(problem, start, single, **settings):
+        runs.append((problem, start, single, settings["audit"]))
+        return {"passed": True}
+
+    monkeypatch.setattr(validate, "exercise", exercise)
+    args = [
+        "validate",
+        "--a",
+        "2",
+        "--b",
+        "1",
+        "--arrow",
+        "right",
+        "--lamp",
+        "1",
+        "--rail",
+        "3.4",
+        "--audit",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    assert validate.main() == 0
+    assert runs == [(replace(DEFAULT, a=2, b=1, arrow="right", lamp=1.0, rail=3.4), 0, False, True)]
+    for extra in (["--all"], ["--stage", "6"], ["--lamp", "nan"], ["--lateral", "nan"]):
+        monkeypatch.setattr(sys, "argv", args + extra)
+        with pytest.raises(SystemExit, match="2"):
+            validate.main()
+    assert len(runs) == 1
