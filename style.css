@@ -295,6 +295,10 @@ small {
 .lens video {
   object-fit: contain;
 }
+.deck.packed #follow {
+  object-fit: cover;
+  object-position: left center;
+}
 .lens canvas {
   object-fit: contain;
   pointer-events: none;

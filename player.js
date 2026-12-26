@@ -125,7 +125,10 @@ let seekTarget = null,
 // A camera-only link must work even if the much larger tracking shot never loads.
 let main = outside;
 const quality = $("quality");
-const overlayRequests = new Set();
+const layers = new Set();
+const inset = $("inset"),
+  pairPixels = inset.getContext("2d");
+let packed = false;
 let reduced = preferLightweight(),
   stallTimer;
 function preferLightweight() {
@@ -134,17 +137,16 @@ function preferLightweight() {
     /(^|-)2g|3g/.test(navigator.connection?.effectiveType || "")
   )
     return true;
-  // Transfer time excludes DNS, TLS and server processing. Cached responses cost no bandwidth.
-  const entry = performance.getEntriesByName($("recording").src).at(-1);
-  return Boolean(
-    entry?.transferSize &&
-      entry.responseEnd - entry.responseStart > entry.encodedBodySize / 325,
+  // The startup files are tiny, so high request latency is more telling than throughput.
+  return (
+    performance.getEntriesByName($("recording").src).at(-1)?.duration > 450
   );
 }
 function light() {
   return quality.value === "lite" || (quality.value === "auto" && reduced);
 }
 function source(i, camera = false, lite = light()) {
+  if (lite && mode === "both") return "media/" + phases[i].number + "-pair.mp4";
   return (
     "media/" +
     phases[i].number +
@@ -160,19 +162,24 @@ function updateQuality() {
   );
   $("qualityLabel").parentNode.title = "画质 · " + (light() ? "流畅" : "高清");
 }
-function loadOverlay(i) {
-  if (!data.overlays?.includes(i + 1) || overlayRequests.has(i)) return;
-  overlayRequests.add(i);
+function loadLayer(i, kind) {
+  const name = kind + "-" + phases[i].number + ".js";
+  if (layers.has(name)) return;
+  layers.add(name);
   const script = document.createElement("script");
-  script.src = "lines-" + phases[i].number + ".js";
+  script.src = name;
   script.onload = () => {
     if (i !== chapter) return;
     lastExposure = -1;
     update(seekTarget ?? main.currentTime, true);
   };
   script.onerror = () => {
-    overlayRequests.delete(i);
-    if (i === chapter) notify("巡线标记加载失败，可继续观看录像");
+    layers.delete(name);
+    if (i === chapter)
+      notify(
+        (kind === "lines" ? "巡线标记" : "记录数据") +
+          "加载失败，可继续观看录像",
+      );
   };
   document.head.append(script);
 }
@@ -194,6 +201,9 @@ function loadView(seconds, play) {
   main = mode === "camera" ? front : outside;
   const base = "media/" + phases[chapter].number;
   seekTarget = clamp(seconds, 0, phases[chapter].seconds - 1 / data.fps);
+  packed = mode === "both" && light();
+  deck.classList.toggle("packed", packed);
+  inset.hidden = true;
   updateQuality();
   $("download").href = $("fallback").href = source(
     chapter,
@@ -203,10 +213,13 @@ function loadView(seconds, play) {
   setMedia(outside, mode !== "camera" && source(chapter), base + ".webp");
   setMedia(
     front,
-    mode !== "outside" && source(chapter, true),
+    mode !== "outside" && !packed && source(chapter, true),
     base + "-front.webp",
   );
-  if (mode !== "outside") loadOverlay(chapter);
+  if (packed) front.poster = base + "-front.webp";
+  loadLayer(chapter, "track");
+  if (mode !== "outside" && data.overlays.includes(chapter + 1))
+    loadLayer(chapter, "lines");
   lastExposure = -1;
   seek(seekTarget);
   controls();
@@ -341,8 +354,19 @@ function update(seconds, force = false) {
   range.style.setProperty("--percent", (100 * value) / p.seconds + "%");
   range.setAttribute("aria-valuetext", clock(value, true));
   txt("elapsed", clock(value, true));
-  const [act, exposure, mm, mms, tilt, loaded, count, message] =
-    data.track[tick];
+  if (packed && (!outside.requestVideoFrameCallback || force || main.paused))
+    drawInset();
+  const row = data.track[chapter]?.[tick - p.first];
+  if (!row) {
+    if (force) {
+      for (const id of ["velocity", "travel", "extra", "load", "action"])
+        txt(id, "—");
+      $("counter").hidden = true;
+      draw(null);
+    }
+    return;
+  }
+  const [act, exposure, mm, mms, tilt, loaded, count, message] = row;
   const obs = data.vision[exposure];
   let action = data.actions[act];
   if (data.messages[message] && !count) action = data.messages[message];
@@ -360,15 +384,28 @@ function update(seconds, force = false) {
   // time, when a browser exposes individual decoded-frame timestamps.
   if (!front.requestVideoFrameCallback || force || main.paused) draw(exposure);
 }
-function followExposure(_, metadata) {
-  const p = phases[chapter];
-  const index = clamp(
-    Math.round(metadata.mediaTime * data.fps),
-    0,
-    p.count - 1,
-  );
-  if (mode !== "outside") draw(data.track[p.first + index][1]);
-  front.requestVideoFrameCallback(followExposure);
+// The lightweight dual stream packs a 512x288 shot next to a 320x240
+// camera exposure. Both are decoded on one clock, even on slow connections.
+function drawInset() {
+  if (!packed || outside.readyState < 2 || outside.videoWidth !== 832) return;
+  pairPixels.drawImage(outside, 512, 0, 320, 240, 0, 0, 320, 240);
+  inset.hidden = false;
+}
+function followExposure(video) {
+  if (!video.requestVideoFrameCallback) return;
+  function present(_, metadata) {
+    if (mode !== "outside" && video === (packed ? outside : front)) {
+      if (packed) drawInset();
+      const i = clamp(
+        Math.round(metadata.mediaTime * data.fps),
+        0,
+        phases[chapter].count - 1,
+      );
+      draw(data.track[chapter]?.[i]?.[1]);
+    }
+    video.requestVideoFrameCallback(present);
+  }
+  video.requestVideoFrameCallback(present);
 }
 function showView(next) {
   deck.dataset.view = next;
@@ -422,7 +459,7 @@ function controls() {
     $(id).setAttribute("aria-label", label);
 }
 function syncFront(force = false) {
-  if (mode !== "both" || front.readyState < 1) return;
+  if (packed || mode !== "both" || front.readyState < 1) return;
   const t = seekTarget ?? main.currentTime;
   const delta = t - front.currentTime;
   if ((force || Math.abs(delta) > 0.12) && !front.seeking)
@@ -502,7 +539,9 @@ function preload(i) {
   preloadIndex = source(i, mode === "camera") + mode;
   for (const link of document.querySelectorAll("link[data-next]"))
     link.remove();
-  for (const camera of mode === "both" ? [false, true] : [mode === "camera"]) {
+  for (const camera of mode === "both" && !packed
+    ? [false, true]
+    : [mode === "camera"]) {
     const link = document.createElement("link");
     link.rel = "prefetch";
     link.as = "video";
@@ -743,5 +782,5 @@ $("miles").innerHTML =
   (Math.round(data.distance * 100) / 100).toFixed(2) + " <i>m</i>";
 txt("version", data.mujoco);
 fromURL();
-if (front.requestVideoFrameCallback)
-  front.requestVideoFrameCallback(followExposure);
+followExposure(front);
+followExposure(outside);
