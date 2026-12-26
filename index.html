@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0e1014" />
     <meta
       name="description"
-      content="小米杯 2025 · 铁蛋 2 从离桩、过弯、避障到返桩的 14 段 MuJoCo 赛场录像。切换跟拍与前置相机，查看巡线观测和控制数据。"
+      content="小米杯 2025 · 铁蛋 2 从离桩、过弯、避障到返桩的 14 段 MuJoCo 赛场录像。切换跟拍与前置相机，查看定位偏差、巡线观测和控制数据。"
     />
     <meta property="og:title" content="铁蛋 2 自主配送 · 小米杯 2025" />
     <meta
@@ -18,9 +18,9 @@
     />
     <title>铁蛋 2 自主配送 · 小米杯 2025</title>
     <link rel="icon" href="dog.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="style.css?v=03870c1a0f" />
-    <script id="recording" src="take.js?v=c71a5e54b4" defer></script>
-    <script src="player.js?v=0e9f5ae81f" defer></script>
+    <link rel="stylesheet" href="style.css?v=497f16c05d" />
+    <script id="recording" src="take.js?v=959da8f2e4" defer></script>
+    <script src="player.js?v=4777b30995" defer></script>
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -140,13 +140,15 @@
     <main class="wrap">
       <div class="title-line">
         <div>
-          <div class="kicker"><span></span>MUJOCO <b> / </b> 赛场回放</div>
+          <div class="kicker">
+            <span></span>MUJOCO <b> / </b> 传感器闭环回放
+          </div>
           <h1>铁蛋 2 自主配送</h1>
         </div>
         <div class="overview">
-          <div><small>全程时长</small><strong id="total">08:09.70</strong></div>
+          <div><small>全程时长</small><strong id="total">—</strong></div>
           <div>
-            <small>行驶里程</small><strong id="miles">64.89 <i>m</i></strong>
+            <small>行驶里程</small><strong id="miles">— <i>m</i></strong>
           </div>
           <div>
             <small>任务阶段</small><strong>14 <i>段</i></strong>
@@ -332,6 +334,12 @@
                 <i id="extraUnit">°</i>
               </div>
               <div><small>货箱状态</small><b id="load">空箱</b></div>
+            </div>
+            <div class="references" id="references" hidden>
+              <span>定位参考 <b id="refSource">—</b></span>
+              <span title="裁判比较估计坐标与实际坐标，控制器无法读取该偏差"
+                >裁判测得定位偏差 <b id="errorCm">—</b> cm</span
+              >
             </div>
           </section>
         </div>

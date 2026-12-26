@@ -145,14 +145,15 @@ function preferLightweight() {
 function light() {
   return quality.value === "lite" || (quality.value === "auto" && reduced);
 }
+// New recordings can have different chapter lengths. Cache-bust the
+// continuous media and its telemetry together so ticks remain synchronized.
+const mediaURL = (file) =>
+  data.revision ? file + "?v=" + data.revision : file;
 function source(i, camera = false, lite = light()) {
-  if (lite && mode === "both") return "media/" + phases[i].number + "-pair.mp4";
-  return (
-    "media/" +
-    phases[i].number +
-    (camera ? "-front" : "") +
-    (lite ? "-lite" : "") +
-    ".mp4"
+  const base = "media/" + phases[i].number;
+  if (lite && mode === "both") return mediaURL(base + "-pair.mp4");
+  return mediaURL(
+    base + (camera ? "-front" : "") + (lite ? "-lite" : "") + ".mp4",
   );
 }
 function updateQuality() {
@@ -167,7 +168,7 @@ function loadLayer(i, kind) {
   if (layers.has(name)) return;
   layers.add(name);
   const script = document.createElement("script");
-  script.src = name;
+  script.src = mediaURL(name);
   script.onload = () => {
     if (i !== chapter) return;
     lastExposure = -1;
@@ -210,13 +211,17 @@ function loadView(seconds, play) {
     mode === "camera",
     false,
   );
-  setMedia(outside, mode !== "camera" && source(chapter), base + ".webp");
+  setMedia(
+    outside,
+    mode !== "camera" && source(chapter),
+    mediaURL(base + ".webp"),
+  );
   setMedia(
     front,
     mode !== "outside" && !packed && source(chapter, true),
-    base + "-front.webp",
+    mediaURL(base + "-front.webp"),
   );
-  if (packed) front.poster = base + "-front.webp";
+  if (packed) front.poster = mediaURL(base + "-front.webp");
   loadLayer(chapter, "track");
   if (mode !== "outside" && data.overlays.includes(chapter + 1))
     loadLayer(chapter, "lines");
@@ -343,6 +348,17 @@ function draw(frame) {
   ctx.strokeStyle = "#fff";
   ctx.stroke();
 }
+function positionSource(features) {
+  if (features === "lane") return "前摄黄线 · 局部里程计";
+  const seen = (features || "").split(",");
+  const cues = [];
+  if (seen.includes("panel")) return "深度校正 · 箭头牌平面";
+  if (seen.includes("stones")) cues.push("石板前缘");
+  if (seen.includes("grade")) cues.push("坡面转折");
+  if (seen.includes("north") || seen.includes("east")) cues.push("围挡");
+  if (seen.includes("tilt") && !cues.length) cues.push("地面姿态");
+  return cues.length ? "深度校正 · " + cues.join(" / ") : "IMU · 腿部里程计";
+}
 function update(seconds, force = false) {
   const p = phases[chapter];
   const value = clamp(seconds || 0, 0, p.seconds);
@@ -362,11 +378,18 @@ function update(seconds, force = false) {
       for (const id of ["velocity", "travel", "extra", "load", "action"])
         txt(id, "—");
       $("counter").hidden = true;
+      $("references").hidden = true;
       draw(null);
     }
     return;
   }
-  const [act, exposure, mm, mms, tilt, loaded, count, message] = row;
+  const [act, exposure, mm, mms, tilt, loaded, count, message, bias, ref, gap] =
+    row;
+  $("references").hidden = bias == null;
+  if (bias != null) {
+    txt("refSource", positionSource(data.references[ref]));
+    txt("errorCm", (bias / 10).toFixed(2));
+  }
   const obs = data.vision[exposure];
   let action = data.actions[act];
   if (data.messages[message] && !count) action = data.messages[message];
@@ -375,9 +398,20 @@ function update(seconds, force = false) {
   txt("travel", (mm / 1000).toFixed(2));
   txt("load", loaded ? "已载货" : "空箱");
   $("load").classList.toggle("loaded", Boolean(loaded));
-  txt("extraLabel", obs?.near ? "最近可见地面" : "机身俯仰");
-  txt("extra", obs?.near ? obs.near.toFixed(1) : (tilt / 10).toFixed(1));
-  txt("extraUnit", obs?.near ? "cm" : "°");
+  const showGap = gap != null && gap > 0;
+  txt(
+    "extraLabel",
+    showGap ? "前脚距灯估计" : obs?.near ? "最近可见地面" : "机身俯仰",
+  );
+  txt(
+    "extra",
+    showGap
+      ? (gap / 10).toFixed(1)
+      : obs?.near
+        ? obs.near.toFixed(1)
+        : (tilt / 10).toFixed(1),
+  );
+  txt("extraUnit", showGap || obs?.near ? "cm" : "°");
   $("counter").hidden = !count;
   if (count) txt("counter", String(count));
   // Use the presented front video frame, not the outside camera's media
