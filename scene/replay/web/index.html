@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0e1014" />
+    <meta
+      name="description"
+      content="小米杯 2025 · 铁蛋 2 从离桩、过弯、避障到返桩的 14 段 MuJoCo 赛场录像。切换跟拍与前置相机，查看巡线观测和控制数据。"
+    />
+    <meta property="og:title" content="铁蛋 2 自主配送 · 小米杯 2025" />
+    <meta
+      property="og:image"
+      content="https://yang-ci.github.io/National-Robotics-Competition-Xiaomi-Cup/media/03.jpg"
+    />
+    <title>铁蛋 2 自主配送 · 小米杯 2025</title>
+    <link rel="icon" href="dog.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script id="recording" src="take.js" defer></script>
+    <script src="player.js" defer></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M5.7 3.9c0-1.1 1.1-1.7 2-1.2l13.4 8.1a1.37 1.37 0 0 1 0 2.4L7.7 21.3c-.9.5-2-.1-2-1.2z"
+        />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <rect
+          x="5"
+          y="3"
+          width="5"
+          height="18"
+          rx="1"
+          fill="currentColor"
+          stroke="none"
+        />
+        <rect
+          x="14"
+          y="3"
+          width="5"
+          height="18"
+          rx="1"
+          fill="currentColor"
+          stroke="none"
+        />
+      </symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24">
+        <path d="M5 4v16M19 5L9 12l10 7z" stroke-width="2.4" />
+        <path fill="currentColor" d="M19 5L9 12l10 7z" />
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24">
+        <path d="M19 4v16M5 5l10 7-10 7z" stroke-width="2.4" />
+        <path fill="currentColor" d="M5 5l10 7-10 7z" />
+      </symbol>
+      <symbol id="i-frame" viewBox="0 0 24 24">
+        <path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path
+          d="M10 13.6a5 5 0 0 0 7.3.2l3-3a5 5 0 0 0-7.1-7l-1.7 1.7m2.6 4.9a5 5 0 0 0-7.4-.2l-3 3a5 5 0 0 0 7.1 7l1.7-1.7"
+        />
+      </symbol>
+      <symbol id="i-code" viewBox="0 0 24 24">
+        <path d="M6 7l-5 5 5 5M18 7l5 5-5 5M14 4l-4 16" />
+      </symbol>
+      <symbol id="i-pip" viewBox="0 0 24 24">
+        <rect x="2" y="4.5" width="20" height="15" rx="2" />
+        <rect
+          x="11"
+          y="11"
+          width="8"
+          height="5.5"
+          rx=".6"
+          fill="currentColor"
+          stroke="none"
+        />
+      </symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24">
+        <rect x="2.5" y="6" width="19" height="14" rx="2" />
+        <circle cx="12" cy="13" r="4" />
+        <path d="M8 6l1.5-3h5L16 6" />
+      </symbol>
+      <symbol id="i-track" viewBox="0 0 24 24">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="M8 15l5-5 3 3" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M5 19L19 5M6 5h13v13" />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 24 24">
+        <path d="M7 10l5 5 5-5" />
+      </symbol>
+      <symbol id="i-return" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 3-6.6L3 8m0-6v6h6" />
+      </symbol>
+      <symbol id="i-jump" viewBox="0 0 24 24">
+        <path d="M3 5l9 7-9 7M12 5l9 7-9 7" />
+      </symbol>
+    </svg>
+    <header class="mast">
+      <div class="wrap bar">
+        <div class="brand">
+          <img src="dog.svg" alt="" width="36" height="36" /><b
+            >小米杯 <span>2025</span></b
+          ><em></em><span class="mono">CYBERDOG 2</span>
+        </div>
+        <div class="top-tools">
+          <a
+            href="https://github.com/Yang-Ci/National-Robotics-Competition-Xiaomi-Cup"
+            rel="noreferrer"
+            target="_blank"
+            ><svg><use href="#i-code" /></svg>GitHub</a
+          ><button id="share">
+            <svg><use href="#i-link" /></svg><span>复制当前链接</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title-line">
+        <div>
+          <div class="kicker"><span></span>MUJOCO <b> / </b> 赛场回放</div>
+          <h1>铁蛋 2 自主配送</h1>
+        </div>
+        <div class="overview">
+          <div><small>全程时长</small><strong id="total">08:09.70</strong></div>
+          <div>
+            <small>行驶里程</small><strong id="miles">64.89 <i>m</i></strong>
+          </div>
+          <div>
+            <small>任务阶段</small><strong>14 <i>段</i></strong>
+          </div>
+        </div>
+      </div>
+      <div class="layout">
+        <div class="left">
+          <section
+            id="deck"
+            data-view="both"
+            class="deck"
+            aria-label="仿真录像播放器"
+          >
+            <div class="screen" id="screen">
+              <div id="followBox" class="lens follow">
+                <video
+                  id="follow"
+                  playsinline
+                  muted
+                  preload="metadata"
+                  aria-label="外部机位录像"
+                ></video>
+              </div>
+              <div id="frontBox" class="lens front">
+                <video
+                  id="front"
+                  playsinline
+                  muted
+                  preload="metadata"
+                  aria-label="前置相机录像"
+                ></video>
+                <canvas
+                  id="inset"
+                  width="320"
+                  height="240"
+                  aria-hidden="true"
+                  hidden
+                ></canvas>
+                <canvas
+                  id="overlay"
+                  width="640"
+                  height="480"
+                  aria-hidden="true"
+                ></canvas>
+                <button id="pop" title="放大前置相机" aria-label="放大前置相机">
+                  <span><i></i>前置相机</span><svg><use href="#i-frame" /></svg>
+                </button>
+              </div>
+              <div class="stage-tag">
+                <span id="badge">01</span><b id="clipTitle">离桩出发</b>
+              </div>
+              <div
+                id="switchView"
+                class="views"
+                role="group"
+                aria-label="录像机位"
+              >
+                <button data-view="outside" title="只看外部跟拍">
+                  <svg><use href="#i-track" /></svg>跟拍
+                </button>
+                <button
+                  data-view="both"
+                  title="外部跟拍与前摄同步播放"
+                  aria-pressed="true"
+                >
+                  <svg><use href="#i-pip" /></svg>双视角
+                </button>
+                <button data-view="camera" title="查看前置相机">
+                  <svg><use href="#i-eye" /></svg>前摄
+                </button>
+              </div>
+              <div id="waiting" hidden><i></i><span>正在读取录像</span></div>
+              <button
+                id="centerPlay"
+                title="播放（空格）"
+                aria-label="播放录像"
+              >
+                <svg><use href="#i-play" /></svg>
+              </button>
+              <div id="counter" hidden></div>
+              <div class="error-card" id="failure" hidden>
+                <b>当前视频未能加载</b><span id="failText"></span
+                ><button id="retry">重新加载</button
+                ><a id="fallback" href="media/01.mp4">打开本段 MP4</a>
+              </div>
+              <div class="edge-legend" id="legend" hidden>
+                <span>青点为黄线内缘　白虚线为估计中线</span
+                ><button id="draw" aria-pressed="true">隐藏标记</button>
+              </div>
+            </div>
+            <div class="transport">
+              <div class="scrub">
+                <input
+                  type="range"
+                  id="time"
+                  min="0"
+                  max="1"
+                  value="0"
+                  step="0.05"
+                  aria-label="本段进度"
+                /><output id="tip" hidden></output>
+              </div>
+              <div class="ctrl">
+                <button
+                  id="prev"
+                  class="btn"
+                  aria-label="上一段"
+                  title="上一段"
+                >
+                  <svg><use href="#i-prev" /></svg>
+                </button>
+                <button
+                  id="play"
+                  class="btn"
+                  aria-label="播放"
+                  title="播放或暂停（空格）"
+                >
+                  <svg><use href="#i-play" /></svg>
+                </button>
+                <button
+                  id="next"
+                  class="btn"
+                  aria-label="下一段"
+                  title="下一段"
+                >
+                  <svg><use href="#i-next" /></svg>
+                </button>
+                <div class="clock mono">
+                  <span id="elapsed">00:00</span><span class="divider">/</span
+                  ><span id="duration">00:16</span>
+                </div>
+                <div class="spacer"></div>
+                <label class="speed quality" title="画质">
+                  <span id="qualityLabel">自动</span>
+                  <svg><use href="#i-down" /></svg>
+                  <select id="quality" aria-label="画质">
+                    <option value="auto" selected>自动选择</option>
+                    <option value="hd">高清</option>
+                    <option value="lite">流畅</option>
+                  </select>
+                </label>
+                <label class="speed"
+                  ><span id="rateLabel">1×</span
+                  ><svg><use href="#i-down" /></svg>
+                  <select id="rate" aria-label="播放速度">
+                    <option value=".5">0.5×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="2">2×</option>
+                    <option value="4">4×</option>
+                  </select></label
+                >
+                <button
+                  id="fullscreen"
+                  class="btn"
+                  title="全屏（F）"
+                  aria-label="全屏"
+                >
+                  <svg><use href="#i-frame" /></svg>
+                </button>
+              </div>
+            </div>
+          </section>
+          <section class="info" aria-label="阶段说明与记录数据">
+            <div class="lead">
+              <div>
+                <h2 id="heading">离桩出发</h2>
+                <p id="description"></p>
+              </div>
+              <button class="moment" id="moment" title="跳至本段关键动作">
+                <svg><use href="#i-jump" /></svg><span></span>
+              </button>
+            </div>
+            <div class="values">
+              <div><small>当前动作</small><b id="action">离桩起身</b></div>
+              <div>
+                <small>机身速率</small><b id="velocity">0.00</b> <i>m/s</i>
+              </div>
+              <div><small>累计里程</small><b id="travel">0.00</b> <i>m</i></div>
+              <div>
+                <small id="extraLabel">机身俯仰</small><b id="extra">0.0</b>
+                <i id="extraUnit">°</i>
+              </div>
+              <div><small>货箱状态</small><b id="load">空箱</b></div>
+            </div>
+          </section>
+        </div>
+        <aside class="side" aria-label="阶段目录">
+          <div class="side-head">
+            <h2>阶段目录</h2>
+            <label for="continuous"
+              >自动连播<input
+                id="continuous"
+                type="checkbox"
+                checked /><span></span
+            ></label>
+          </div>
+          <nav id="queue" aria-label="选择阶段"></nav>
+        </aside>
+      </div>
+      <footer>
+        <p>
+          MuJoCo <span id="version">3.2.7</span> 物理仿真录像 · 同一场次连续记录
+          · 无声
+        </p>
+        <div>
+          <a id="download" href="media/01.mp4" target="_blank" rel="noreferrer"
+            >本段 MP4 <svg><use href="#i-arrow" /></svg></a
+          ><a
+            href="https://github.com/Yang-Ci/National-Robotics-Competition-Xiaomi-Cup/blob/master/scene/MUJOCO.md"
+            target="_blank"
+            rel="noreferrer"
+            >本地仿真 <svg><use href="#i-arrow" /></svg
+          ></a>
+        </div>
+      </footer>
+      <noscript
+        >请开启 JavaScript，或<a href="media/01.mp4">直接观看第一段 MP4</a
+        >。</noscript
+      >
+    </main>
+    <div role="status" id="notice" hidden></div>
+  </body>
+</html>
